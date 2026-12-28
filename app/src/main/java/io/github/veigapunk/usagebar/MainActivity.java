@@ -173,9 +173,7 @@ public final class MainActivity extends Activity {
         }
         List<Merge.Entry> entries = Sync.entries(store);
         long now = System.currentTimeMillis();
-        String pcError = Rec.str(store.read("pc.json"), "error");
-        String word = !pcError.isEmpty() ? pcNotice(pcError)
-            : !entries.isEmpty() ? "" : syncing ? "Reading your providers…" : "No provider has reported yet. Try Refresh.";
+        String word = !entries.isEmpty() ? "" : syncing ? "Reading your providers…" : "No provider has reported yet. Try Refresh.";
         notice.setText(word);
         notice.setVisibility(word.isEmpty() ? View.GONE : View.VISIBLE);
         status.setText(status(entries, now));
@@ -221,6 +219,7 @@ public final class MainActivity extends Activity {
     /** A provider no other app may read: one tap to its own usage page. */
     private View page(String id) {
         LinearLayout row = Ui.row(this);
+        row.setGravity(Gravity.TOP);
         row.setMinimumHeight(Ui.dp(this, 64));
         row.setPadding(Ui.dp(this, Ui.SIDE), Ui.dp(this, 13), Ui.dp(this, Ui.SIDE), Ui.dp(this, 13));
         row.setBackground(Ui.press());
@@ -232,7 +231,9 @@ public final class MainActivity extends Activity {
         android.widget.ImageView out = new android.widget.ImageView(this);
         out.setImageResource(R.drawable.ic_open);
         out.setImageTintList(android.content.res.ColorStateList.valueOf(Ui.MUTED));
-        row.addView(out, Ui.wrap(this, 12));
+        LinearLayout.LayoutParams end = Ui.wrap(this, 12);
+        end.gravity = Gravity.CENTER_VERTICAL;
+        row.addView(out, end);
         row.setContentDescription(Rec.name(id) + ", opens its usage page");
         row.setOnClickListener(v -> {
             try {
@@ -265,23 +266,8 @@ public final class MainActivity extends Activity {
     private String status(List<Merge.Entry> entries, long now) {
         if (syncing) return "Refreshing…";
         long newest = 0;
-        boolean pc = false, phone = false;
-        for (Merge.Entry e : entries) {
-            newest = Math.max(newest, e.at);
-            if (e.fromPc) pc = true;
-            else phone = true;
-        }
-        if (newest <= 0) return "";
-        String from = pc && !phone ? " from your PC" : "";
-        return "Updated " + Fmt.age(Math.max(0, now - newest) / 1000) + from;
-    }
-
-    static String pcNotice(String code) {
-        switch (code) {
-            case "no_auth": return "Your PC no longer accepts this phone. Pair it again in Sources.";
-            case "network": case "timeout": return "Can't reach your PC. It may be asleep, on another network, or behind its firewall.";
-            default: return "Your PC sent an unexpected answer. Update omarchy-usage-tray there.";
-        }
+        for (Merge.Entry e : entries) newest = Math.max(newest, e.at);
+        return newest <= 0 ? "" : "Updated " + Fmt.age(Math.max(0, now - newest) / 1000);
     }
 
     /** The bridge with nothing lit, and the way to connect something to it. */
@@ -337,7 +323,7 @@ public final class MainActivity extends Activity {
             LinearLayout numbers = Ui.column(a);
             numbers.setGravity(Gravity.END);
             figure = Ui.text(a, "", Ui.FIGURE, Ui.FG, true);
-            numbers.addView(figure);
+            numbers.addView(figure, new LinearLayout.LayoutParams(-2, -2));
             amount = Ui.text(a, "", Ui.SMALL, Ui.MUTED, false);
             LinearLayout.LayoutParams under = new LinearLayout.LayoutParams(-2, -2);
             under.topMargin = Ui.dp(a, 4);

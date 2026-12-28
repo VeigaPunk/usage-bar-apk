@@ -12,7 +12,6 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.MediaStore;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
@@ -24,9 +23,8 @@ import org.json.JSONObject;
 
 import java.util.List;
 
-/** Where readings come from: sign-ins and keys kept on this phone, and a paired PC if there is one. */
+/** Where readings come from: the sign-ins and keys kept on this phone. */
 public final class SourcesActivity extends Activity {
-    private static final int PHOTO = 1;
     private Store store;
     private LinearLayout list;
     private ScrollView scroll;
@@ -39,7 +37,7 @@ public final class SourcesActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        // Keys and pairing links pass through here; keep them out of screenshots and recents.
+        // Keys and sign-in codes pass through here; keep them out of screenshots and recents.
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         store = new Store(this);
         LinearLayout root = Ui.column(this);
@@ -63,17 +61,6 @@ public final class SourcesActivity extends Activity {
         Ui.insets(this, root, scroll, 32);
         setContentView(root);
         render();
-        if (state == null) handle(getIntent());
-    }
-
-    @Override
-    protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent);
-        handle(intent);
-    }
-
-    private void handle(Intent intent) {
-        if (Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null) pair(intent.getData().toString());
     }
 
     private void render() {
@@ -111,26 +98,6 @@ public final class SourcesActivity extends Activity {
         provider("anthropic", "Claude plan limits", "Open", () -> open(Direct.usagePage("anthropic")));
         list.addView(Ui.rule(this, 0));
         provider("google", "Antigravity, under Settings, Usage", "Open", () -> open(Direct.usagePage("google")));
-        PcLink pc = store.pc();
-        if (pc == null) {
-            list.addView(Ui.prose(this, "Optional: if you run omarchy-usage-tray, pairing shows their numbers here. "
-                + "On the PC, run ai-usage pair.", 13, Ui.MUTED), Ui.fill(this, 8));
-            LinearLayout buttons = Ui.row(this);
-            buttons.addView(Ui.button(this, "Scan code", false, this::scan), Ui.grow());
-            LinearLayout.LayoutParams second = Ui.grow();
-            second.setMarginStart(Ui.dp(this, 8));
-            buttons.addView(Ui.button(this, "Paste link", false, this::paste), second);
-            list.addView(buttons, Ui.fill(this, 12));
-        } else {
-            String error = Rec.str(store.read("pc.json"), "error");
-            list.addView(Ui.prose(this, error.isEmpty() ? "Paired with a PC at " + String.join(", ", pc.hosts)
-                : MainActivity.pcNotice(error), 13, Ui.MUTED), Ui.fill(this, 8));
-            list.addView(Ui.button(this, "Unpair", false, () -> Dialogs.confirm(this, "Unpair this PC?",
-                "The phone forgets the link. To revoke it on the PC too, run ai-usage unpair.", "Unpair", () -> {
-                    store.setPc(null);
-                    changed();
-                })), Ui.fill(this, 12));
-        }
 
         AppWidgetManager widgets = getSystemService(AppWidgetManager.class);
         if (widgets != null && widgets.isRequestPinAppWidgetSupported()) {
@@ -341,64 +308,6 @@ public final class SourcesActivity extends Activity {
             changed();
             return null;
         });
-    }
-
-    private void paste() {
-        Dialogs.input(this, "Pair with PC", "Paste the link that ai-usage pair printed.", "aiusage://pair?…", "Continue", null, null, text -> {
-            if (PcLink.parse(text) == null) return "That isn't a whole pairing link. Copy it again from the PC.";
-            pair(text);
-            return null;
-        });
-    }
-
-    /** A link can also arrive from a web page, so pairing always asks first. */
-    private void pair(String text) {
-        PcLink link = PcLink.parse(text);
-        if (link == null) {
-            say("That isn't a whole pairing link. Run ai-usage pair again.");
-            return;
-        }
-        Dialogs.confirm(this, "Pair with this PC?", String.join("\n", link.hosts) + "\n\nOnly continue if you just ran ai-usage pair on it.", "Pair", () -> {
-            if (!store.setPc(link)) {
-                say("This phone couldn't encrypt the link, so it wasn't saved.");
-                return;
-            }
-            changed();
-            startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));
-            finish();
-        });
-    }
-
-    private void scan() {
-        Uri photo = PhotoProvider.fresh(this);
-        Intent shoot = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, photo)
-            .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        shoot.setClipData(ClipData.newRawUri("", photo));
-        try {
-            startActivityForResult(shoot, PHOTO);
-            say("Take a photo of the code on the PC");
-        } catch (ActivityNotFoundException | SecurityException e) {
-            say("No camera app here. Paste the link instead.");
-        }
-    }
-
-    @Override
-    protected void onActivityResult(int request, int result, Intent data) {
-        super.onActivityResult(request, result, data);
-        if (request != PHOTO) return;
-        if (result != RESULT_OK) {
-            PhotoProvider.delete(this);
-            return;
-        }
-        new Thread(() -> {
-            String text = QrPhoto.read(PhotoProvider.file(this));
-            PhotoProvider.delete(this);
-            runOnUiThread(() -> {
-                if (isDestroyed()) return;
-                if (text == null) say("No code found in the photo. Move closer, or paste the link.");
-                else pair(text);
-            });
-        }, "qr").start();
     }
 
     private void changed() {

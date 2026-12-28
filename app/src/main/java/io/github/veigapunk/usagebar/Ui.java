@@ -107,17 +107,19 @@ final class Ui {
         b.setPadding(dp(c, 16), 0, dp(c, 16), 0);
         Drawable shape = box(c, filled ? FG : 0, filled ? 0 : EDGE);
         b.setBackground(new RippleDrawable(ColorStateList.valueOf(filled ? 0x331A1B26 : PRESSED), shape, box(c, FG, 0)));
+        b.setPadding(dp(c, 16), 0, dp(c, 16), 0);
         return b;
     }
 
     /** A quieter outlined button for use inside a row. It looks 36dp tall and still takes a 48dp touch. */
     static Button chip(Context c, String s, Runnable action) {
         Button b = label(c, s, 13, false, FG, action);
-        b.setPadding(dp(c, 14), 0, dp(c, 14), 0);
         int inset = dp(c, 6);
         Drawable shape = new InsetDrawable(box(c, 0, EDGE), 0, inset, 0, inset);
         Drawable mask = new InsetDrawable(box(c, FG, 0), 0, inset, 0, inset);
         b.setBackground(new RippleDrawable(ColorStateList.valueOf(PRESSED), shape, mask));
+        // After the background, whose insets would otherwise become the padding.
+        b.setPadding(dp(c, 14), 0, dp(c, 14), 0);
         return b;
     }
 
@@ -189,7 +191,10 @@ final class Ui {
         group.setFocusable(true);
         LinearLayout first = row(c);
         first.setGravity(Gravity.BOTTOM);
-        first.addView(text(c, l.label, BODY, FG, false), grow());
+        TextView label = text(c, l.label, BODY, FG, false);
+        label.setMaxLines(1);
+        label.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        first.addView(label, grow());
         int level = l.pct == null || l.pct < 80 ? Chip.OK : l.pct < 95 ? Chip.WARN : Chip.CRITICAL;
         first.addView(text(c, l.value, BODY, l.meter ? heat(level) : FG, l.meter), wrap(c, 12));
         group.addView(first, fill());

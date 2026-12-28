@@ -120,9 +120,10 @@ public final class ProviderActivity extends Activity {
             }
             if (!section.footer.isEmpty()) list.addView(Ui.prose(this, section.footer, Ui.SMALL, Ui.FAINT), Ui.fill(this, 14));
         }
-        String from = e.fromPc ? "from your PC" : "by this phone";
-        String when = e.at > 0 ? "Updated " + Fmt.age(Math.max(0, now - e.at) / 1000) + ", " : "Read ";
-        list.addView(Ui.text(this, when + from, Ui.SMALL, Ui.FAINT, false), Ui.fill(this, 36));
+        if (e.at > 0) {
+            list.addView(Ui.text(this, "Updated " + Fmt.age(Math.max(0, now - e.at) / 1000), Ui.SMALL, Ui.FAINT, false),
+                Ui.fill(this, 36));
+        }
         list.setAlpha(e.stale(now) ? 0.6f : 1);
     }
 }

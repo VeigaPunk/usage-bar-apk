@@ -46,15 +46,13 @@ final class Summary {
 
         JSONObject snap = rec.optJSONObject("snapshot");
         int reports = snap == null ? 0 : snap.optInt("reports", 0);
+        List<JSONObject> rows = Rec.list(rec, "account_usage");
         for (JSONObject w : Rec.windows(rec)) {
             Double pct = Rec.pct(w);
-            if (pct == null) continue;
-            // With one account, its "hottest account" only repeats a window already listed.
-            if (reports <= 1 && "special".equals(Rec.str(w, "kind")) && "Hottest account".equals(Rec.str(w, "label"))) continue;
+            if (pct == null || Detail.repeats(w, rows.size())) continue;
             gauges.add(new Gauge(Detail.label(w, reports), pct, Rec.str(w, "resets_at")));
         }
         List<Gauge> known = new ArrayList<>(gauges);
-        List<JSONObject> rows = Rec.list(rec, "account_usage");
         for (int i = 0; i < rows.size(); i++) {
             JSONObject row = rows.get(i);
             if (Rec.pct(row) == null) continue;
