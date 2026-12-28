@@ -4,10 +4,14 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.appwidget.AppWidgetManager;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.MediaStore;
 import android.text.InputType;
 import android.view.View;
@@ -19,13 +23,21 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONObject;
+
 import java.util.List;
 
-/** Where readings come from: the paired PC, and provider keys kept on this phone. */
+/** Where readings come from: sign-ins and keys kept on this phone, and a paired PC if there is one. */
 public final class SourcesActivity extends Activity {
     private static final int PHOTO = 1;
     private Store store;
     private LinearLayout list;
+    private ScrollView scroll;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable ask = this::askOnce;
+    private boolean visible, shown;
+    /** Shared, because a rotated screen must not collect the same one-time answer twice. */
+    private static boolean asking;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -35,7 +47,7 @@ public final class SourcesActivity extends Activity {
         store = new Store(this);
         LinearLayout root = Ui.column(this);
         Ui.insets(this, root);
-        ScrollView scroll = new ScrollView(this);
+        scroll = new ScrollView(this);
         list = Ui.column(this);
         int side = Ui.dp(this, 16);
         list.setPadding(side, Ui.dp(this, 16), side, Ui.dp(this, 32));
@@ -58,16 +70,45 @@ public final class SourcesActivity extends Activity {
 
     private void render() {
         list.removeAllViews();
-        heading("Your PC", 0);
+        SignIn.Pending waiting = store.pending();
+        shown = waiting != null;
+        if (shown) waiting(waiting);
+
+        heading("Sign in", waiting == null ? 0 : 36);
+        note("You approve on the provider's own page. This phone keeps the sign-in, encrypted.");
+        provider(SignIn.CODEX, "ChatGPT plan limits", "Sign in", () -> signIn(SignIn.CODEX));
+        for (JSONObject account : store.codex()) {
+            String who = Rec.str(account, "email").isEmpty() ? "ChatGPT account" : Rec.str(account, "email");
+            saved(who, "Remove " + who, () -> ask("Sign out here?", who, "Sign out", () -> {
+                store.removeCodex(account);
+                changed();
+            }));
+        }
+        provider(SignIn.OPEN_DESIGN, "Coding Plan and wallet", "Sign in", () -> signIn(SignIn.OPEN_DESIGN));
+        savedKeys(SignIn.OPEN_DESIGN);
+
+        heading("Keys", 36);
+        note("Encrypted on this phone and sent only to their own provider.");
+        for (String id : Direct.IDS) {
+            if (SignIn.offers(id)) continue;
+            // One Vercel key already speaks for the whole team.
+            boolean full = id.equals("vercel") && !store.keys(id).isEmpty();
+            provider(id, hint(id), full ? null : "Add", () -> addKey(id));
+            savedKeys(id);
+        }
+
+        heading("Claude and Google", 36);
+        note("Neither lets other apps sign in to read your limits, so these open their own usage pages.");
+        for (String id : new String[] {"anthropic", "google"}) {
+            provider(id, id.equals("google") ? "Antigravity, under Settings, Usage" : "Claude plan limits", "Open",
+                () -> open(Direct.usagePage(id)));
+        }
         PcLink pc = store.pc();
         if (pc == null) {
-            note("Shows everything the bar shows, including Codex, Google and Anthropic. On the PC, run:");
-            TextView command = Ui.text(this, "ai-usage pair", 15, Ui.FG, true);
-            command.setTextIsSelectable(true);
-            command.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 14));
-            list.addView(command, Ui.fill());
+            note("Optional: if you run omarchy-usage-tray, pairing shows their numbers here. On the PC, run ai-usage pair.");
             LinearLayout buttons = Ui.row(this);
-            buttons.addView(Ui.button(this, "Scan code", true, this::scan), Ui.grow());
+            buttons.setPadding(0, Ui.dp(this, 12), 0, 0);
+            buttons.addView(Ui.button(this, "Scan code", false, this::scan), Ui.grow());
             LinearLayout.LayoutParams second = Ui.grow();
             second.setMarginStart(Ui.dp(this, 8));
             buttons.addView(Ui.button(this, "Paste link", false, this::paste), second);
@@ -84,13 +125,6 @@ public final class SourcesActivity extends Activity {
                 })), p);
         }
 
-        heading("Keys on this phone", 36);
-        note("Asked directly, so they work while the PC is off. Keys are encrypted on this phone and sent only to their own provider.");
-        for (String id : Direct.IDS) provider(id);
-
-        heading("Only through your PC", 36);
-        note("Codex, Google and Anthropic need the sign-in omp keeps on the PC. A second copy here would sign the PC out when it renews.");
-
         AppWidgetManager widgets = getSystemService(AppWidgetManager.class);
         if (widgets == null || !widgets.isRequestPinAppWidgetSupported()) return;
         heading("Home screen", 36);
@@ -101,39 +135,163 @@ public final class SourcesActivity extends Activity {
             widgets.requestPinAppWidget(new ComponentName(this, BarWidget.class), null, null)), p);
     }
 
-    private void provider(String id) {
-        List<String> keys = store.keys(id);
+    private void provider(String id, String about, String action, Runnable run) {
         LinearLayout row = Ui.row(this);
         row.setPadding(0, Ui.dp(this, 12), 0, 0);
         LinearLayout words = Ui.column(this);
         words.addView(Ui.text(this, Rec.name(id), 15, Ui.FG, false), Ui.fill());
-        words.addView(Ui.text(this, hint(id), 12, Ui.MUTED, false), Ui.fill());
+        words.addView(Ui.text(this, about, 12, Ui.MUTED, false), Ui.fill());
         row.addView(words, Ui.grow());
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
-        p.setMarginStart(Ui.dp(this, 12));
-        // One Vercel key already speaks for the whole team.
-        if (!id.equals("vercel") || keys.isEmpty()) {
-            View add = Ui.button(this, "Add", false, () -> addKey(id));
-            add.setContentDescription("Add " + Rec.name(id) + " key");
-            row.addView(add, p);
+        if (action != null) {
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+            p.setMarginStart(Ui.dp(this, 12));
+            View button = Ui.button(this, action, false, run);
+            button.setContentDescription(action + ", " + Rec.name(id));
+            row.addView(button, p);
         }
         list.addView(row, Ui.fill());
+    }
+
+    private void saved(String text, String removal, Runnable remove) {
+        LinearLayout row = Ui.row(this);
+        row.setPadding(0, Ui.dp(this, 8), 0, 0);
+        row.addView(Ui.text(this, text, 14, Ui.FG, false), Ui.grow());
+        View button = Ui.button(this, "Remove", false, remove);
+        button.setContentDescription(removal);
+        row.addView(button);
+        list.addView(row, Ui.fill());
+    }
+
+    private void savedKeys(String id) {
+        List<String> keys = store.keys(id);
         for (int i = 0; i < keys.size(); i++) {
-            int at = i;
-            String tail = "…" + keys.get(i).substring(Math.max(0, keys.get(i).length() - 4));
-            LinearLayout saved = Ui.row(this);
-            saved.setPadding(0, Ui.dp(this, 8), 0, 0);
-            saved.addView(Ui.text(this, (i + 1) + "  " + tail, 14, Ui.FG, false), Ui.grow());
-            View remove = Ui.button(this, "Remove", false, () -> ask("Remove this key?",
-                Rec.name(id) + " key ending in " + tail.substring(1) + ".", "Remove", () -> {
+            String key = keys.get(i), tail = key.substring(Math.max(0, key.length() - 4));
+            String what = SignIn.offers(id) ? "sign-in" : "key";
+            saved((i + 1) + "  …" + tail, "Remove " + Rec.name(id) + " " + what + " ending in " + tail,
+                () -> ask("Remove this " + what + "?", Rec.name(id) + ", ending in " + tail + ".", "Remove", () -> {
                     List<String> now = store.keys(id);
-                    if (at < now.size()) now.remove(at);
+                    now.remove(key);
                     store.setKeys(id, now);
                     changed();
                 }));
-            remove.setContentDescription("Remove " + Rec.name(id) + " key ending in " + tail.substring(1));
-            saved.addView(remove);
-            list.addView(saved, Ui.fill());
+        }
+    }
+
+    private void waiting(SignIn.Pending p) {
+        heading("Approve " + Rec.name(p.id), 0);
+        note(p.typeCode() ? "Enter this code on OpenAI's page, then come back here. If the page refuses codes, turn on "
+            + "device code sign-in under Security in your ChatGPT settings." : "Check that OpenDesign's page shows this code, approve, then come back here.");
+        TextView code = Ui.text(this, p.code, 22, Ui.FG, true);
+        code.setTextIsSelectable(true);
+        code.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 14));
+        list.addView(code, Ui.fill());
+        LinearLayout buttons = Ui.row(this);
+        buttons.addView(Ui.button(this, p.typeCode() ? "Copy code and open" : "Open page", true, () -> approve(p)), Ui.grow());
+        LinearLayout.LayoutParams second = new LinearLayout.LayoutParams(-2, -2);
+        second.setMarginStart(Ui.dp(this, 8));
+        buttons.addView(Ui.button(this, "Cancel", false, () -> {
+            store.setPending(null);
+            render();
+        }), second);
+        list.addView(buttons, Ui.fill());
+    }
+
+    private void signIn(String id) {
+        say("Asking " + Rec.name(id) + " for a code");
+        new Thread(() -> {
+            try {
+                SignIn.Pending p = SignIn.start(id, Http.POST, System.currentTimeMillis());
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    if (!store.setPending(p)) {
+                        say("This phone couldn't encrypt the sign-in, so it wasn't started.");
+                        return;
+                    }
+                    render();
+                    scroll.scrollTo(0, 0);
+                    poll();
+                });
+            } catch (Http.Fail e) {
+                runOnUiThread(() -> say("Couldn't start: " + Fmt.reason(e.code)));
+            }
+        }, "sign-in").start();
+    }
+
+    private void approve(SignIn.Pending p) {
+        ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+        if (p.typeCode() && clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("Sign-in code", p.code));
+        open(p.url);
+    }
+
+    private void open(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (ActivityNotFoundException e) {
+            say("No browser here to open " + Uri.parse(url).getHost());
+        }
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        visible = true;
+        poll();
+    }
+
+    @Override
+    protected void onStop() {
+        visible = false;
+        main.removeCallbacks(ask);
+        super.onStop();
+    }
+
+    /** Asks while this screen is open; coming back from the browser asks at once. */
+    private void poll() {
+        main.removeCallbacks(ask);
+        if (visible) main.post(ask);
+    }
+
+    private void askOnce() {
+        SignIn.Pending p = store.pending();
+        if (p == null) {
+            if (shown) render();
+            return;
+        }
+        if (asking) {
+            main.postDelayed(ask, 500);
+            return;
+        }
+        asking = true;
+        new Thread(() -> {
+            String result = null, error = null;
+            try {
+                result = SignIn.poll(p, Http.POST, System.currentTimeMillis());
+            } catch (Http.Fail e) {
+                if (!SignIn.retry(e.code)) error = e.code;
+            }
+            String got = result, failed = error;
+            main.post(() -> answered(p, got, failed));
+        }, "sign-in").start();
+    }
+
+    private void answered(SignIn.Pending p, String got, String failed) {
+        asking = false;
+        SignIn.Pending now = store.pending();
+        // Cancelled, or replaced by a newer sign-in, while the request was out.
+        if (now == null || !now.device.equals(p.device)) {
+            if (visible && now != null) main.post(ask);
+            return;
+        }
+        if (got != null) {
+            boolean kept = store.finish(p, got);
+            say(kept ? Rec.name(p.id) + " is signed in" : "This phone couldn't encrypt the sign-in, so it wasn't saved.");
+            changed();
+        } else if (failed != null) {
+            store.setPending(null);
+            say("Sign-in stopped: " + Fmt.reason(failed));
+            if (!isDestroyed()) render();
+        } else if (visible) {
+            main.postDelayed(ask, p.intervalMs);
         }
     }
 
@@ -143,13 +301,12 @@ public final class SourcesActivity extends Activity {
             case "minimax": return "Token Plan key (api.minimax.io)";
             case "omp-pass": return "omp pass API key";
             case "mistral": return "API key that may read billing";
-            case "amr": return "controlKey from ~/.config/ai-usage/amr/1/config.json";
             default: return "AI Gateway key: Token Pass, credit, models";
         }
     }
 
     private void addKey(String id) {
-        input(Rec.name(id) + " key", "Paste the key", "Save key", text -> {
+        input(Rec.name(id) + " key", "Paste the key", "Save key", Direct.keyPage(id), text -> {
             String key = text.replaceAll("\\s+", "");
             if (key.length() < 8 || !key.matches("[\\x21-\\x7e]+")) return "That doesn't look like a key.";
             List<String> keys = store.keys(id);
@@ -162,7 +319,7 @@ public final class SourcesActivity extends Activity {
     }
 
     private void paste() {
-        input("Pair with PC", "aiusage://pair?…", "Continue", text -> {
+        input("Pair with PC", "aiusage://pair?…", "Continue", "", text -> {
             if (PcLink.parse(text) == null) return "That isn't a whole pairing link. Copy it again from the PC.";
             pair(text);
             return null;
@@ -191,7 +348,7 @@ public final class SourcesActivity extends Activity {
         Uri photo = PhotoProvider.fresh(this);
         Intent shoot = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, photo)
             .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        shoot.setClipData(android.content.ClipData.newRawUri("", photo));
+        shoot.setClipData(ClipData.newRawUri("", photo));
         try {
             startActivityForResult(shoot, PHOTO);
             say("Take a photo of the code on the PC");
@@ -251,7 +408,7 @@ public final class SourcesActivity extends Activity {
         String accept(String text);
     }
 
-    private void input(String title, String placeholder, String yes, Check check) {
+    private void input(String title, String placeholder, String yes, String page, Check check) {
         EditText field = new EditText(this);
         field.setHint(placeholder);
         field.setTypeface(Ui.mono(this, false));
@@ -263,8 +420,10 @@ public final class SourcesActivity extends Activity {
         int side = Ui.dp(this, 20);
         frame.setPadding(side, Ui.dp(this, 8), side, 0);
         frame.addView(field);
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(title).setView(frame)
-            .setPositiveButton(yes, null).setNegativeButton("Cancel", null).create();
+        AlertDialog.Builder builder = new AlertDialog.Builder(this).setTitle(title).setView(frame)
+            .setPositiveButton(yes, null).setNegativeButton("Cancel", null);
+        if (!page.isEmpty()) builder.setNeutralButton("Get a key", (d, w) -> open(page));
+        AlertDialog dialog = builder.create();
         if (dialog.getWindow() != null) {
             dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
             dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE

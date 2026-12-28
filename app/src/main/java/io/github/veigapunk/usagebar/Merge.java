@@ -7,7 +7,7 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Joins what the PC last measured with what the phone measured itself. */
+/** Joins what the phone measured itself with what a paired PC, if any, last measured. */
 final class Merge {
     /** Same cut-off as the bar. */
     static final long STALE_MS = 20 * 60_000L;

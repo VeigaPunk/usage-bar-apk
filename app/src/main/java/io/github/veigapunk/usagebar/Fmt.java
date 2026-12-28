@@ -92,7 +92,9 @@ final class Fmt {
             case "no_used_pct": return "The provider sent no usage numbers";
             case "no_auth": return "Key rejected";
             case "forbidden": return "This key has no access to usage";
-            case "login_expired": return "Sign-in expired";
+            case "login_expired": return "Sign-in expired, sign in again";
+            case "sign_in_timeout": return "The code ran out of time";
+            case "sign_in_refused": return "The provider refused the sign-in";
             case "no_login": case "no_credentials": return "Not signed in on the PC";
             case "no_omp_usage": return "omp reported no usage";
             case "no_plan": return "This key has no active plan";

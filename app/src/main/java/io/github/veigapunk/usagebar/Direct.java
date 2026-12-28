@@ -11,8 +11,8 @@ import java.util.regex.Pattern;
 
 /**
  * Providers whose own usage endpoint answers a plain key, asked straight from
- * the phone. Codex, Google and Anthropic are absent on purpose: their usage
- * needs the subscription sign-in that omp holds and rotates on the PC.
+ * the phone. Codex is in {@link Codex}. Google and Anthropic are absent on
+ * purpose: both forbid other apps from using their subscription sign-in.
  */
 final class Direct {
     static final String[] IDS = {"opencode-go", "minimax", "omp-pass", "mistral", "amr", "vercel"};
@@ -21,6 +21,27 @@ final class Direct {
     private static final Pattern DIGITS = Pattern.compile("\\d{1,18}");
 
     private Direct() {}
+
+    /** Where a phone browser can create or copy the key. */
+    static String keyPage(String id) {
+        switch (id) {
+            case "opencode-go": return "https://opencode.ai/auth";
+            case "minimax": return "https://platform.minimax.io/user-center/payment/token-plan";
+            case "omp-pass": return "https://cloud.stencil.so";
+            case "mistral": return "https://console.mistral.ai/api-keys";
+            case "vercel": return "https://vercel.com/dashboard/ai-gateway/api-keys";
+            default: return "";
+        }
+    }
+
+    /** The provider's own usage page, for the two that no other app may read. */
+    static String usagePage(String id) {
+        switch (id) {
+            case "anthropic": return "https://claude.ai/settings/usage";
+            case "google": return "https://antigravity.google.com";
+            default: return "";
+        }
+    }
 
     static JSONObject probe(String id, List<String> keys, Http http, String installId, long now) {
         try {
@@ -47,7 +68,7 @@ final class Direct {
         }
     }
 
-    private static JSONObject failed(String id, String code) {
+    static JSONObject failed(String id, String code) {
         try {
             return Rec.failed(id, code);
         } catch (JSONException e) {
@@ -55,9 +76,9 @@ final class Direct {
         }
     }
 
-    private static String[][] kinds(String id, List<JSONObject> rows) {
+    static String[][] kinds(String id, List<JSONObject> rows) {
         List<String[]> out = new ArrayList<>();
-        out.add(new String[] {"weekly", id.equals("minimax") ? "7 Day" : "Weekly"});
+        out.add(new String[] {"weekly", id.equals("minimax") ? "7 Day" : id.equals("codex") ? "7 days" : "Weekly"});
         out.add(new String[] {"session", "5 Hour"});
         out.add(new String[] {"monthly", "Monthly"});
         // OpenDesign may add windows of other lengths.
@@ -87,7 +108,7 @@ final class Direct {
         return row;
     }
 
-    private static void put(JSONObject row, String kind, String label, String longLabel, Double pct, String reset)
+    static void put(JSONObject row, String kind, String label, String longLabel, Double pct, String reset)
             throws JSONException {
         if (pct == null) return;
         JSONObject all = row.optJSONObject("windows");
@@ -154,7 +175,7 @@ final class Direct {
         return t < 1e12 ? t * 1000 : t;
     }
 
-    private static String epoch(Double t) {
+    static String epoch(Double t) {
         return t == null || t <= 0 ? null : Fmt.iso((long) ms(t));
     }
 

@@ -25,7 +25,7 @@ final class Sync {
         synchronized (RUN) {
             Store store = new Store(context);
             PcLink link = store.pc();
-            ExecutorService pool = Executors.newFixedThreadPool(7);
+            ExecutorService pool = Executors.newFixedThreadPool(8);
             try {
                 Future<JSONObject> pc = link == null ? null : pool.submit(link::fetch);
                 Map<String, List<String>> asked = new LinkedHashMap<>();
@@ -37,15 +37,22 @@ final class Sync {
                     asked.put(id, keys);
                     direct.put(id, pool.submit(() -> Direct.probe(id, keys, Http.DIRECT, install, System.currentTimeMillis())));
                 }
+                List<JSONObject> accounts = store.codex();
+                Future<JSONObject> codex = accounts.isEmpty() ? null : pool.submit(() ->
+                    Codex.probe(accounts, Http.DIRECT, Http.POST, store::renewCodex, System.currentTimeMillis()));
                 if (pc != null) savePc(store, link, pc);
                 for (Map.Entry<String, Future<JSONObject>> e : direct.entrySet()) {
                     JSONObject rec = e.getValue().get();
                     synchronized (LOCK) {
                         // The keys may have changed while the request was out.
                         if (!store.keys(e.getKey()).equals(asked.get(e.getKey()))) continue;
-                        JSONObject all = store.read("direct.json");
-                        all.put(e.getKey(), Merge.keepLastGood(all.optJSONObject(e.getKey()), rec, System.currentTimeMillis()));
-                        store.write("direct.json", all);
+                        save(store, e.getKey(), rec);
+                    }
+                }
+                if (codex != null) {
+                    JSONObject rec = codex.get();
+                    synchronized (LOCK) {
+                        if (names(store.codex()).equals(names(accounts))) save(store, "codex", rec);
                     }
                 }
             } catch (InterruptedException e) {
@@ -57,6 +64,18 @@ final class Sync {
             }
             BarWidget.updateAll(context);
         }
+    }
+
+    private static void save(Store store, String id, JSONObject rec) throws JSONException {
+        JSONObject all = store.read("direct.json");
+        all.put(id, Merge.keepLastGood(all.optJSONObject(id), rec, System.currentTimeMillis()));
+        store.write("direct.json", all);
+    }
+
+    private static List<String> names(List<JSONObject> accounts) {
+        List<String> out = new ArrayList<>();
+        for (JSONObject a : accounts) out.add(Rec.str(a, "id") + " " + Rec.str(a, "email"));
+        return out;
     }
 
     private static void savePc(Store store, PcLink link, Future<JSONObject> pc) throws InterruptedException, JSONException {

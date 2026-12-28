@@ -227,4 +227,106 @@ public class UsageTest {
             assertEquals(link, QrPhoto.decode(inverted ? light.invert() : light));
         }
     }
+
+    private static String jwt(String claims) {
+        return "h." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(claims.replace('\'', '"').getBytes()) + ".s";
+    }
+
+    /** Replays answers in order and records what was asked. */
+    private static final class Posts implements Http.Post {
+        final java.util.ArrayDeque<Object> answers = new java.util.ArrayDeque<>();
+        final java.util.ArrayList<String> asked = new java.util.ArrayList<>();
+        Posts then(String json) { answers.add(json.replace('\'', '"')); return this; }
+        Posts fail(String code) { answers.add(new Http.Fail(code)); return this; }
+        @Override public JSONObject post(String url, JSONObject body) throws Http.Fail {
+            asked.add(url + " " + body);
+            Object a = answers.remove();
+            if (a instanceof Http.Fail) throw (Http.Fail) a;
+            try {
+                return new JSONObject((String) a);
+            } catch (org.json.JSONException e) {
+                throw new AssertionError(e);
+            }
+        }
+    }
+
+    private static final String USAGE = "https://chatgpt.com/backend-api/wham/usage";
+
+    @Test public void codexSignsInWithACodeAndSurvivesARestart() throws Exception {
+        Posts http = new Posts().then("{'device_auth_id':'d1','user_code':'ABCD-EFGH','interval':'5','expires_at':'2026-12-28T12:15:00.5+00:00'}")
+            .fail("forbidden").fail("http_404").then("{'authorization_code':'c1','code_verifier':'v1'}")
+            .then("{'access_token':'" + jwt("{'https://api.openai.com/auth':{'chatgpt_account_id':'acc'}}") + "','refresh_token':'r1','expires_in':3600,"
+                + "'id_token':'" + jwt("{'email':'me@example.com'}") + "'}");
+        SignIn.Pending p = SignIn.Pending.fromJson(SignIn.start("codex", http, NOW).toJson());
+        assertEquals("ABCD-EFGH", p.code);
+        assertEquals(5000, p.intervalMs);
+        assertNull(SignIn.poll(p, http, NOW));
+        assertNull(SignIn.poll(p, http, NOW));
+        JSONObject account = new JSONObject(SignIn.poll(p, http, NOW));
+        assertEquals("acc", account.getString("id"));
+        assertEquals("me@example.com", account.getString("email"));
+        assertEquals("r1", account.getString("refresh"));
+        assertEquals(NOW + 3600_000, account.getLong("expires"));
+        try {
+            SignIn.poll(p, http, NOW + 16 * 60_000);
+            throw new AssertionError("an expired code must stop");
+        } catch (Http.Fail e) {
+            assertEquals("sign_in_timeout", e.code);
+        }
+    }
+
+    @Test public void openDesignSignInYieldsAKeyAndOnlyOpensItsOwnPage() throws Exception {
+        String start = "{'deviceId':'d','userCode':'ABC123','deviceSecret':'s','expiresAt':'2026-12-28T12:15:00Z','pollIntervalSeconds':2,'activationUrl':'%s'}";
+        Posts http = new Posts().then(String.format(start, "https://open-design.ai/cloud/cli/activate?deviceId=d"))
+            .then("{'status':'pending','controlKey':null}").then("{'status':'approved','controlKey':'vela_ctrl_1'}").then("{'status':'denied','controlKey':null}")
+            .then(String.format(start, "https://open-design.ai.evil.example/"));
+        SignIn.Pending p = SignIn.start("amr", http, NOW);
+        assertNull(SignIn.poll(p, http, NOW));
+        assertEquals("vela_ctrl_1", SignIn.poll(p, http, NOW));
+        for (int i = 0; i < 2; i++) {
+            try {
+                if (i == 0) SignIn.poll(p, http, NOW);
+                else SignIn.start("amr", http, NOW);
+                throw new AssertionError("must be refused");
+            } catch (Http.Fail e) {
+                assertEquals(i == 0 ? "sign_in_refused" : "bad_payload", e.code);
+            }
+        }
+    }
+
+    private static JSONObject account(String id, String access, long expires) throws Exception {
+        return new JSONObject().put("id", id).put("email", id + "@example.com").put("access", access).put("refresh", "r-" + id).put("expires", expires);
+    }
+
+    @Test public void codexReadsBothWindowsAndRenewsOnlyWhenDue() throws Exception {
+        String usage = "{'plan_type':'plus','rate_limit':{'primary_window':{'used_percent':%d,'limit_window_seconds':18000,'reset_at':1798470000},"
+            + "'secondary_window':{'used_percent':40,'limit_window_seconds':604800,'reset_after_seconds':3600}}}";
+        Fake http = new Fake().on(USAGE, "a1", String.format(usage, 10)).on(USAGE, "new", String.format(usage, 70));
+        Posts post = new Posts().then("{'access_token':'new','refresh_token':'r9','expires_in':100}");
+        java.util.ArrayList<JSONObject> kept = new java.util.ArrayList<>();
+        JSONObject rec = Codex.probe(Arrays.asList(account("one", "a1", NOW + 3600_000), account("two", "old", NOW + 1000)), http, post, kept::add, NOW);
+        assertEquals("ok", rec.getString("status"));
+        assertEquals("Plus", rec.getString("plan"));
+        assertEquals(40, pct(rec, "weekly"), 0);
+        assertEquals(40, pct(rec, "session"), 0);
+        assertEquals(70, pct(rec, "special"), 0);
+        assertEquals("2026-12-28T13:00:00Z", Rec.str(Rec.window(rec, "weekly"), "resets_at"));
+        assertEquals(1, post.asked.size());
+        assertTrue(post.asked.get(0).contains("r-two"));
+        assertEquals("r9", kept.get(0).getString("refresh"));
+        assertEquals("two", kept.get(0).getString("id"));
+        assertEquals("two@example.com", kept.get(0).getString("email"));
+    }
+
+    @Test public void codexTellsAnEndedSignInFromABadConnection() throws Exception {
+        Fake http = new Fake().fail(USAGE, "a1", "no_auth");
+        for (String[] c : new String[][] {{"http_400", "login_expired"}, {"network", "network"}}) {
+            JSONObject rec = Codex.probe(Collections.singletonList(account("one", "a1", NOW + 3600_000)), http, new Posts().fail(c[0]), a -> { }, NOW);
+            assertEquals(c[1], rec.getString("reason"));
+        }
+    }
+
+    @Test public void formsAreEncodedAndCarryNoMarker() throws Exception {
+        assertEquals("refresh_token=a%2Bb%26c", Http.form(new JSONObject().put("refresh_token", "a+b&c").put(Http.FORM, true)));
+    }
 }

@@ -82,7 +82,11 @@ final class Store {
         String sealed = keys.isEmpty() ? null : seal(new JSONArray(keys).toString());
         if (!keys.isEmpty() && sealed == null) return false;
         prefs.edit().putString("keys." + id, sealed).apply();
-        // Readings of the previous set of keys must not outlive it.
+        return forget(id);
+    }
+
+    /** Readings of the previous set of keys or accounts must not outlive it. */
+    private boolean forget(String id) {
         synchronized (Sync.LOCK) {
             JSONObject direct = read("direct.json");
             direct.remove(id);
@@ -91,8 +95,97 @@ final class Store {
         return true;
     }
 
+    /** Codex accounts signed in on this phone, oldest first. */
+    List<JSONObject> codex() {
+        List<JSONObject> out = new ArrayList<>();
+        String json = open(prefs.getString("codex", null));
+        if (json == null) return out;
+        try {
+            JSONArray a = new JSONArray(json);
+            for (int i = 0; i < a.length(); i++) out.add(a.getJSONObject(i));
+        } catch (JSONException e) {
+            out.clear();
+        }
+        return out;
+    }
+
+    /** Adds an account, or replaces the sign-in of one already here. */
+    boolean addCodex(JSONObject account) {
+        synchronized (Sync.LOCK) {
+            List<JSONObject> all = codex();
+            int at = indexOf(all, Rec.str(account, "id"), Rec.str(account, "email"));
+            if (at < 0) all.add(account);
+            else all.set(at, account);
+            return saveCodex(all) && forget("codex");
+        }
+    }
+
+    void removeCodex(JSONObject account) {
+        synchronized (Sync.LOCK) {
+            List<JSONObject> all = codex();
+            int at = indexOf(all, Rec.str(account, "id"), Rec.str(account, "email"));
+            if (at < 0) return;
+            all.remove(at);
+            if (saveCodex(all)) forget("codex");
+        }
+    }
+
+    /** Keeps renewed tokens, unless the account was removed while they were on their way. */
+    void renewCodex(JSONObject account) {
+        synchronized (Sync.LOCK) {
+            List<JSONObject> all = codex();
+            int at = indexOf(all, Rec.str(account, "id"), Rec.str(account, "email"));
+            if (at < 0) return;
+            all.set(at, account);
+            saveCodex(all);
+        }
+    }
+
+    /** One email can hold several workspaces, and one workspace several people. */
+    private static int indexOf(List<JSONObject> all, String id, String email) {
+        for (int i = 0; i < all.size(); i++) {
+            if (id.equals(Rec.str(all.get(i), "id")) && email.equals(Rec.str(all.get(i), "email"))) return i;
+        }
+        return -1;
+    }
+
+    private boolean saveCodex(List<JSONObject> all) {
+        String sealed = all.isEmpty() ? null : seal(new JSONArray(all).toString());
+        if (!all.isEmpty() && sealed == null) return false;
+        // Written before returning: a lost renewal would end the sign-in.
+        return prefs.edit().putString("codex", sealed).commit();
+    }
+
+    /** A sign-in the user is approving in the browser; it survives this app being closed meanwhile. */
+    SignIn.Pending pending() {
+        String json = open(prefs.getString("pending", null));
+        SignIn.Pending p = json == null ? null : SignIn.Pending.fromJson(json);
+        return p == null || p.expiresAt <= System.currentTimeMillis() ? null : p;
+    }
+
+    boolean setPending(SignIn.Pending p) {
+        String sealed = p == null ? null : seal(p.toJson());
+        prefs.edit().putString("pending", sealed).apply();
+        return p == null || sealed != null;
+    }
+
+    /** Saves what {@link SignIn#poll} brought back. */
+    boolean finish(SignIn.Pending p, String result) {
+        setPending(null);
+        if (p.id.equals(SignIn.CODEX)) {
+            try {
+                return addCodex(new JSONObject(result));
+            } catch (JSONException e) {
+                return false;
+            }
+        }
+        List<String> keys = keys(p.id);
+        if (!keys.contains(result)) keys.add(result);
+        return setKeys(p.id, keys);
+    }
+
     boolean hasSource() {
-        if (prefs.contains("pc")) return true;
+        if (prefs.contains("pc") || prefs.contains("codex")) return true;
         for (String id : Direct.IDS) if (prefs.contains("keys." + id)) return true;
         return false;
     }

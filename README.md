@@ -15,38 +15,39 @@ The usage chip from [omarchy-usage-tray](https://github.com/VeigaPunk/omarchy-us
 - Underlines at 80% (light) and 95% (red). A reading older than 20 minutes is dimmed.
 - Missing numbers show as `—`. Nothing is guessed.
 
-## Connect a source
+## Connect your providers
 
-Use either, or both. While the PC's reading is fresh the app shows that one, because it covers more; when the PC is off, the phone's own keys take over.
+The app works on its own. No computer is involved.
 
-| Provider | Through your PC | Key on the phone |
-|---|---|---|
-| Codex, Google, Anthropic | yes | no, the sign-in lives in `omp` |
-| OpenCode Go, MiniMax, omp pass | yes | yes |
-| Mistral | yes, with spend per model | yes, budgets only |
-| OpenDesign | yes | yes, the `controlKey` that `ai-usage login amr` saved |
-| Vercel | yes, with the billing cycle | yes, AI Gateway only |
+| Provider | How to connect |
+|---|---|
+| Codex | Sign in: enter a one-time code on OpenAI's page |
+| OpenDesign | Sign in: approve on OpenDesign's page |
+| OpenCode Go, MiniMax, omp pass | Paste the key. **Get a key** opens the right page |
+| Mistral | Paste an API key that may read billing. Shows budgets |
+| Vercel | Paste an AI Gateway key. Shows Token Pass, credit, and spend per model |
+| Claude, Google Antigravity | One tap opens their own usage page |
 
-### Pair with your PC
+You can add several accounts or keys for one provider; the app shows their average and the hottest one, as the bar does.
 
-Needs omarchy-usage-tray 1.21.0 or newer.
+**Codex.** If OpenAI's page refuses the code, turn on device code sign-in under Security in your ChatGPT settings. The app uses the Codex CLI's public sign-in, so OpenAI's page says Codex, and it reads the same usage address the CLI does. OpenAI does not document that address for other apps and may change it.
+
+**Claude and Google.** [Anthropic](https://code.claude.com/docs/en/legal-and-compliance) does not let other apps offer a Claude sign-in, and [Google](https://antigravity.google/terms) suspends Antigravity access for using its sign-in elsewhere. So the app does not sign in to either.
+
+### Optional: numbers from your PC
+
+If you already run omarchy-usage-tray 1.21.0 or newer, the phone can also show what its bar shows, Claude and Google included.
 
 ```bash
 ai-usage pair
 ```
 
-It prints a link, and a QR code if `qrencode` is installed. In the app, open **Sources** and scan or paste it. The PC then serves its usage cache, read-only, on port 8377. If the phone cannot connect, open the port: `sudo ufw allow 8377/tcp`. The link lists all of the PC's addresses, so with Tailscale on both devices it also works away from home.
-
-`ai-usage unpair` stops serving and revokes every phone.
-
-### Add a key
-
-**Sources**, then **Add** next to the provider. You can add several keys for one provider; the app shows their average and the hottest one, as the bar does.
+It prints a link, and a QR code if `qrencode` is installed. Scan or paste it under **Sources**, **Claude and Google**. The PC then serves its usage cache, read-only, on port 8377. If the phone cannot connect, open the port: `sudo ufw allow 8377/tcp`. While the PC's reading is fresh the app shows that one. `ai-usage unpair` stops serving and revokes every phone.
 
 ## Privacy
 
-- No analytics, no server of ours. The app talks to your PC and to the providers you gave it keys for, and nothing else.
-- Keys and the PC link are encrypted with a key in the Android Keystore and excluded from backups.
+- No analytics, no server of ours. The app talks only to the providers you connect, and to your PC if you pair one.
+- Keys and sign-ins are encrypted with a key in the Android Keystore and excluded from backups. You type passwords only on the provider's own page, in your browser.
 - The PC link is TLS, and the app accepts only the certificate whose fingerprint was in the pairing link.
 
 ## Build

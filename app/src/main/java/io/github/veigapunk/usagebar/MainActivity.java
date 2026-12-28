@@ -1,7 +1,9 @@
 package io.github.veigapunk.usagebar;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -12,6 +14,7 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import org.json.JSONObject;
 
@@ -123,6 +126,29 @@ public final class MainActivity extends Activity {
             row(e, e.id.equals(selected), now);
         }
         list.addView(Ui.line(this));
+        for (String id : new String[] {"anthropic", "google"}) if (Merge.find(entries, id) == null) page(id);
+    }
+
+    /** A provider no other app may read: one tap to its own usage page. */
+    private void page(String id) {
+        LinearLayout row = Ui.row(this);
+        int side = Ui.dp(this, 16);
+        row.setMinimumHeight(Ui.dp(this, 56));
+        row.setPadding(side, 0, side, 0);
+        row.setBackgroundResource(android.R.drawable.list_selector_background);
+        row.addView(Ui.text(this, Rec.logo(id), 16, Ui.FG, false), new LinearLayout.LayoutParams(Ui.dp(this, 28), -2));
+        row.addView(Ui.text(this, Rec.name(id), 15, Ui.FG, false), Ui.grow());
+        row.addView(Ui.text(this, "Usage page ↗", 13, Ui.MUTED, false));
+        row.setContentDescription(Rec.name(id) + ", opens its usage page");
+        row.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(Direct.usagePage(id))));
+            } catch (ActivityNotFoundException e) {
+                Toast.makeText(this, "No browser here to open it", Toast.LENGTH_LONG).show();
+            }
+        });
+        list.addView(row, Ui.fill());
+        list.addView(Ui.line(this));
     }
 
     static String pcNotice(String code) {
@@ -144,10 +170,10 @@ public final class MainActivity extends Activity {
         box.setPadding(Ui.dp(this, 16), Ui.dp(this, 40), Ui.dp(this, 16), 0);
         TextView title = Ui.text(this, "Nothing connected yet", 18, Ui.FG, true);
         box.addView(title, Ui.fill());
-        TextView body = Ui.text(this, "Pair with your PC to see everything its bar shows, or add provider keys to this phone.", 14, Ui.MUTED, false);
+        TextView body = Ui.text(this, "Sign in to a provider or add its key. Everything stays on this phone.", 14, Ui.MUTED, false);
         body.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 20));
         box.addView(body, Ui.fill());
-        box.addView(Ui.button(this, "Connect a source", true, this::openSources), Ui.fill());
+        box.addView(Ui.button(this, "Connect a provider", true, this::openSources), Ui.fill());
         list.addView(box, Ui.fill());
     }
 
