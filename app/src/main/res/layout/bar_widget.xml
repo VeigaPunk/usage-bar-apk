@@ -9,12 +9,25 @@
     android:paddingHorizontal="16dp"
     android:paddingVertical="4dp">
 
+    <TextView
+        android:id="@+id/empty"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:fontFamily="@font/mono"
+        android:lineSpacingExtra="3sp"
+        android:maxLines="2"
+        android:text="@string/widget_empty"
+        android:textColor="@color/muted"
+        android:textSize="12sp" />
+
     <LinearLayout
         android:id="@+id/top"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
-        android:paddingVertical="6dp">
+        android:paddingVertical="6dp"
+        android:visibility="gone">
 
         <TextView
             android:id="@+id/logo"
@@ -35,7 +48,6 @@
             android:fontFamily="@font/mono_bold"
             android:includeFontPadding="false"
             android:singleLine="true"
-            android:text="@string/widget_empty"
             android:textColor="@color/fg"
             android:textSize="14sp" />
 

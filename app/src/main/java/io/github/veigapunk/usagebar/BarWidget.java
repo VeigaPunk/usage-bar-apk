@@ -69,9 +69,8 @@ public final class BarWidget extends AppWidgetProvider {
         Store store = new Store(context);
         Merge.Entry e = Merge.find(Sync.entries(store), shown(store));
         if (e == null) {
-            v.setTextViewText(R.id.logo, "");
-            v.setTextViewText(R.id.name, context.getString(R.string.widget_empty));
-            v.setTextViewText(R.id.figure, "");
+            v.setViewVisibility(R.id.empty, View.VISIBLE);
+            v.setViewVisibility(R.id.top, View.GONE);
             v.setViewVisibility(R.id.meters, View.GONE);
             v.setViewVisibility(R.id.foot, View.GONE);
             v.setOnClickPendingIntent(android.R.id.background, open);
@@ -82,6 +81,8 @@ public final class BarWidget extends AppWidgetProvider {
         boolean stale = e.stale(now);
         int wide = Math.max(110, Math.min(400, size(options, AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 180)));
         int tall = size(options, AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 48);
+        v.setViewVisibility(R.id.empty, View.GONE);
+        v.setViewVisibility(R.id.top, View.VISIBLE);
         v.setTextViewText(R.id.logo, s.logo);
         v.setTextViewText(R.id.name, s.name);
         v.setTextViewText(R.id.figure, s.figure());
