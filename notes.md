@@ -7,6 +7,6 @@ How close you are to the cap on every AI provider you use, and when each limit r
 - Claude and Google Antigravity do not let other apps read your limits, so those rows open their own usage pages.
 - A new home screen widget shows one provider with a meter per limit. Tap the meters for the next provider.
 
-Android 8.0 or newer, any processor. Download `usage-bar-0.3.0.apk` and open it; Android will ask you to allow installs from your browser. It installs over 0.1.0 and 0.2.0 and keeps your sign-ins and keys.
+Android 8.0 or newer, any processor. Download `usage-bar-0.3.0.apk` and open it; Android will ask you to allow installs from your browser. It installs over 0.2.0 and keeps your sign-ins and keys.
 
 Signing certificate SHA-256: `8c6b1360f4926978589f90eb884670263090ce8427ec8a16b7f4decc1f98e58e`
