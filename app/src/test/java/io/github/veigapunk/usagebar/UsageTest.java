@@ -17,7 +17,6 @@ import java.util.Map;
 
 public class UsageTest {
     private static final long NOW = Fmt.millis("2026-12-28T12:00:00Z");
-    private static final String FP = "ab".repeat(32), TOKEN = "t".repeat(43);
 
     /** Answers by "url key"; an int answer is an HTTP failure. */
     private static final class Fake implements Http {
@@ -167,36 +166,24 @@ public class UsageTest {
         assertEquals("3 requests · 1.5K tokens", gw.get(1).note);
     }
 
-    @Test public void pairingLinkMustBeWhole() throws Exception {
-        String good = "aiusage://pair?v=1&h=192.168.1.5:8377&h=100.64.0.2:8377&t=" + TOKEN + "&fp=" + FP;
-        assertEquals(Arrays.asList("192.168.1.5:8377", "100.64.0.2:8377"), PcLink.parse("  " + good + "\n").hosts);
-        assertNotNull(PcLink.parse(good.substring(0, 60) + "\n  " + good.substring(60)));
-        assertNull(PcLink.parse(good.substring(0, good.length() - 1)));
-        assertNull(PcLink.parse(good.replace("v=1", "v=2")));
-        assertNull(PcLink.parse(good.replace("192.168.1.5:8377&h=100.64.0.2:8377", "evil@host:1/x")));
-        assertNull(PcLink.parse("https://example.com"));
-        assertEquals(PcLink.parse(good).toJson(), PcLink.fromJson(PcLink.parse(good).toJson()).toJson());
-    }
-
     private static JSONObject rec(int pct) throws Exception {
         return new JSONObject("{\"status\":\"ok\",\"windows\":[{\"kind\":\"weekly\",\"used_pct\":" + pct + "}]}");
     }
 
-    @Test public void freshPcWinsAndThePhoneTakesOverWhenItSleeps() throws Exception {
-        JSONObject pc = new JSONObject().put("updated_at", "2026-12-28T11:50:00Z").put("roster", new org.json.JSONArray(Arrays.asList("minimax", "codex")))
-            .put("providers", new JSONObject().put("codex", rec(1)).put("minimax", rec(2))
-                .put("google", new JSONObject().put("status", "unauth")));
-        JSONObject direct = new JSONObject().put("minimax", new JSONObject().put("rec", rec(9)).put("at", NOW))
-            .put("mistral", new JSONObject().put("rec", Rec.failed("mistral", "no_auth")).put("at", NOW));
-        List<Merge.Entry> all = Merge.entries(pc, direct, NOW);
-        assertEquals("minimax", all.get(0).id);
-        assertTrue(all.get(0).fromPc);
-        assertEquals(3, all.size());
-        assertEquals("mistral", all.get(2).id);
-        all = Merge.entries(pc.put("updated_at", "2026-12-28T11:30:00Z"), direct, NOW);
-        assertFalse(all.get(0).fromPc);
-        assertTrue(all.get(1).stale(NOW));
-        assertEquals("minimax", Merge.next(all, "mistral"));
+    @Test public void readingsKeepTheBarsOrderAndTheirAge() throws Exception {
+        JSONObject direct = new JSONObject()
+            .put("mistral", new JSONObject().put("rec", Rec.failed("mistral", "no_auth")).put("at", NOW))
+            .put("unknown", new JSONObject().put("rec", rec(1)).put("at", NOW))
+            .put("codex", new JSONObject().put("rec", rec(9)).put("at", NOW - Merge.STALE_MS - 1));
+        List<Merge.Entry> all = Merge.entries(direct);
+        assertEquals(2, all.size());
+        assertEquals("codex", all.get(0).id);
+        assertTrue(all.get(0).stale(NOW));
+        assertFalse(all.get(1).stale(NOW));
+        assertEquals("mistral", Merge.next(all, "codex"));
+        assertEquals("codex", Merge.next(all, "mistral"));
+        assertNull(Merge.find(all, "google"));
+        assertTrue(Merge.entries(new JSONObject()).isEmpty());
     }
 
     @Test public void aFailedRefreshKeepsTheLastReadingAndItsAge() throws Exception {
@@ -207,25 +194,13 @@ public class UsageTest {
         assertEquals(NOW, Merge.keepLastGood(kept, rec(6), NOW).getLong("at"));
     }
 
-    @Test public void chipsMatchTheBarForPcRecords() throws Exception {
+    @Test public void chipsMatchTheBar() throws Exception {
         JSONObject claude = new JSONObject("{\"status\":\"ok\",\"account_usage\":[{\"used_pct\":100},{\"used_pct\":0}],\"snapshot\":{\"accounts_without_usage\":1}}");
         assertEquals("Anthropic, 100%, 0%, no reading", Chip.of("anthropic", claude).describe("Anthropic"));
         JSONObject mistral = new JSONObject("{\"windows\":[{\"kind\":\"monthly\",\"extra\":{\"spent_usd\":1.5}}]}");
         assertEquals("Mistral, $1.50", Chip.of("mistral", mistral).describe("Mistral"));
         assertEquals(Collections.emptyList(), Detail.of("codex", new JSONObject(), NOW));
         assertEquals("Codex, no reading, no reading", Chip.of("codex", new JSONObject()).describe("Codex"));
-    }
-
-    @Test public void readsAQrCodeWithAPairingLink() throws Exception {
-        String link = "aiusage://pair?v=1&h=192.168.1.5:8377&h=100.64.0.2:8377&t=" + TOKEN + "&fp=" + FP;
-        com.google.zxing.common.BitMatrix m = new com.google.zxing.qrcode.QRCodeWriter()
-            .encode(link, com.google.zxing.BarcodeFormat.QR_CODE, 600, 600);
-        for (boolean inverted : new boolean[] {false, true}) {
-            int[] px = new int[600 * 600];
-            for (int i = 0; i < px.length; i++) px[i] = m.get(i % 600, i / 600) != inverted ? 0xFF000000 : 0xFFFFFFFF;
-            com.google.zxing.LuminanceSource light = new com.google.zxing.RGBLuminanceSource(600, 600, px);
-            assertEquals(link, QrPhoto.decode(inverted ? light.invert() : light));
-        }
     }
 
     private static String jwt(String claims) {

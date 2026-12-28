@@ -30,17 +30,10 @@
 
         <activity
             android:name=".SourcesActivity"
-            android:exported="true"
+            android:exported="false"
             android:label="@string/sources"
             android:launchMode="singleTop"
-            android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="aiusage" android:host="pair" />
-            </intent-filter>
-        </activity>
+            android:windowSoftInputMode="adjustResize" />
 
         <receiver
             android:name=".BarWidget"
@@ -58,11 +51,5 @@
             android:name=".SyncJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
-
-        <provider
-            android:name=".PhotoProvider"
-            android:authorities="${applicationId}.photo"
-            android:exported="false"
-            android:grantUriPermissions="true" />
     </application>
 </manifest>

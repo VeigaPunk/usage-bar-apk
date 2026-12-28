@@ -5,7 +5,7 @@ import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.Locale;
 
-/** Number and time wording, matching `ai-usage` on the PC. */
+/** Number and time wording, matching the Omarchy bar. */
 final class Fmt {
     static final String NONE = "—";
 
@@ -83,7 +83,7 @@ final class Fmt {
         return Instant.ofEpochSecond(ms / 1000).toString();
     }
 
-    /** The bounded reason codes `ai-usage` records, in plain words. */
+    /** Why a reading is missing or partial, in plain words. */
     static String reason(String code) {
         if (code == null || code.isEmpty()) return "";
         switch (code) {
@@ -95,13 +95,10 @@ final class Fmt {
             case "login_expired": return "Sign-in expired, sign in again";
             case "sign_in_timeout": return "The code ran out of time";
             case "sign_in_refused": return "The provider refused the sign-in";
-            case "no_login": case "no_credentials": return "Not signed in on the PC";
-            case "no_omp_usage": return "omp reported no usage";
             case "no_plan": return "This key has no active plan";
             case "network": return "No connection";
             case "timeout": return "The provider did not answer in time";
-            case "bad_payload": case "no_json": return "The provider sent an unexpected answer";
-            case "no_cli": return "Command-line tool missing on the PC";
+            case "bad_payload": return "The provider sent an unexpected answer";
             case "no_credits": return "No credits left";
             case "no_workspace": return "No active workspace";
             default: return code.startsWith("http_") ? "Provider error " + code.substring(5) : code.replace('_', ' ');

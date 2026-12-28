@@ -26,7 +26,7 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
-/** Sources and last readings. Keys and the PC link are sealed with a key that never leaves the Keystore. */
+/** Sources and last readings. Keys and sign-ins are sealed with a key that never leaves the Keystore. */
 final class Store {
     private static final String ALIAS = "usage-bar";
     private final Context context;
@@ -35,6 +35,14 @@ final class Store {
     Store(Context context) {
         this.context = context.getApplicationContext();
         prefs = this.context.getSharedPreferences("usage", Context.MODE_PRIVATE);
+        if (prefs.contains("pc")) forgetPc();
+    }
+
+    /** Versions before 0.3 could pair with a PC. Its token must not stay behind. */
+    private void forgetPc() {
+        write("pc.json", null);
+        new File(context.getCacheDir(), "pair.jpg").delete();
+        prefs.edit().remove("pc").apply();
     }
 
     String selected() {
@@ -50,19 +58,6 @@ final class Store {
         String id = prefs.getString("install", null);
         if (id == null) prefs.edit().putString("install", id = UUID.randomUUID().toString()).apply();
         return id;
-    }
-
-    PcLink pc() {
-        String json = open(prefs.getString("pc", null));
-        return json == null ? null : PcLink.fromJson(json);
-    }
-
-    boolean setPc(PcLink link) {
-        String sealed = link == null ? null : seal(link.toJson());
-        if (link != null && sealed == null) return false;
-        prefs.edit().putString("pc", sealed).apply();
-        write("pc.json", null);
-        return true;
     }
 
     List<String> keys(String id) {
@@ -185,7 +180,7 @@ final class Store {
     }
 
     boolean hasSource() {
-        if (prefs.contains("pc") || prefs.contains("codex")) return true;
+        if (prefs.contains("codex")) return true;
         for (String id : Direct.IDS) if (prefs.contains("keys." + id)) return true;
         return false;
     }

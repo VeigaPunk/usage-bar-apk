@@ -24,10 +24,8 @@ final class Sync {
     static void run(Context context) {
         synchronized (RUN) {
             Store store = new Store(context);
-            PcLink link = store.pc();
-            ExecutorService pool = Executors.newFixedThreadPool(8);
+            ExecutorService pool = Executors.newFixedThreadPool(7);
             try {
-                Future<JSONObject> pc = link == null ? null : pool.submit(link::fetch);
                 Map<String, List<String>> asked = new LinkedHashMap<>();
                 Map<String, Future<JSONObject>> direct = new LinkedHashMap<>();
                 String install = store.installId();
@@ -40,7 +38,6 @@ final class Sync {
                 List<JSONObject> accounts = store.codex();
                 Future<JSONObject> codex = accounts.isEmpty() ? null : pool.submit(() ->
                     Codex.probe(accounts, Http.DIRECT, Http.POST, store::renewCodex, System.currentTimeMillis()));
-                if (pc != null) savePc(store, link, pc);
                 for (Map.Entry<String, Future<JSONObject>> e : direct.entrySet()) {
                     JSONObject rec = e.getValue().get();
                     synchronized (LOCK) {
@@ -78,19 +75,7 @@ final class Sync {
         return out;
     }
 
-    private static void savePc(Store store, PcLink link, Future<JSONObject> pc) throws InterruptedException, JSONException {
-        JSONObject body;
-        try {
-            body = pc.get();
-        } catch (ExecutionException e) {
-            String code = e.getCause() instanceof Http.Fail ? ((Http.Fail) e.getCause()).code : "bad_payload";
-            body = store.read("pc.json").put("error", code);
-        }
-        PcLink current = store.pc();
-        if (current != null && current.toJson().equals(link.toJson())) store.write("pc.json", body);
-    }
-
     static List<Merge.Entry> entries(Store store) {
-        return new ArrayList<>(Merge.entries(store.read("pc.json"), store.read("direct.json")));
+        return Merge.entries(store.read("direct.json"));
     }
 }
