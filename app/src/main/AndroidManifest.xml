@@ -25,6 +25,10 @@
         </activity>
 
         <activity
+            android:name=".ProviderActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".SourcesActivity"
             android:exported="true"
             android:label="@string/sources"

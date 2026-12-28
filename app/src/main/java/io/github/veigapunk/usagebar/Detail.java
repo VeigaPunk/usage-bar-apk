@@ -103,13 +103,19 @@ final class Detail {
         return s;
     }
 
-    private static Line window(JSONObject w, int reports, long now) {
+    /** A window's name as shown to the person. */
+    static String label(JSONObject w, int reports) {
         String label = Rec.str(w, "label");
         if (label.isEmpty()) label = Rec.str(w, "kind");
         // The count repeats the header unless a window has fewer reports.
         String count = reports + "-account ";
         if (label.startsWith(count)) label = label.substring(count.length());
         if (!label.isEmpty()) label = Character.toUpperCase(label.charAt(0)) + label.substring(1);
+        return label;
+    }
+
+    private static Line window(JSONObject w, int reports, long now) {
+        String label = label(w, reports);
         Double pct = Rec.pct(w), left = Chip.extra(w, "remaining_usd"), spent = Chip.extra(w, "spent_usd"), budget = Chip.extra(w, "budget_usd");
         String reset = Fmt.resetPhrase(Rec.str(w, "resets_at"), now);
         if (pct == null && left != null) return new Line(label, Fmt.usd(left), reset, null, false);

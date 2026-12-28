@@ -2,15 +2,29 @@
 <resources>
     <string name="app_name">Usage Bar</string>
     <string name="sources">Sources</string>
-    <string name="widget_description">One provider at a time. Tap to cycle.</string>
-    <string name="widget_empty">Open the app to connect a source</string>
-    <color name="bg">#111214</color>
-    <color name="muted">#A3A6AD</color>
+    <string name="widget_description">One provider at a time: its hottest reading and a meter for every limit. Tap the meters for the next provider.</string>
+    <string name="widget_empty">Open the app to connect a provider</string>
+    <string name="widget_sample_name">Codex</string>
+    <string name="widget_sample_figure">62%</string>
+    <string name="widget_sample_caption">5 Hour, resets 14:30</string>
+    <color name="bg">#1A1B26</color>
+    <color name="raised">#24283B</color>
+    <color name="fg">#C0CAF5</color>
+    <color name="muted">#9AA5CE</color>
+    <color name="faint">#737AA2</color>
+    <color name="edge">#414868</color>
+    <dimen name="widget_radius">20dp</dimen>
     <style name="App" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:colorBackground">@color/bg</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:colorAccent">#F2F2F2</item>
+        <item name="android:colorAccent">@color/fg</item>
+    </style>
+    <style name="Dialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_bg</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:colorAccent">@color/fg</item>
+        <item name="android:backgroundDimAmount">0.6</item>
     </style>
 </resources>

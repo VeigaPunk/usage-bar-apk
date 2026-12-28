@@ -8,17 +8,20 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.os.Bundle;
 import android.text.format.DateFormat;
 import android.view.View;
 import android.widget.RemoteViews;
 
-import org.json.JSONObject;
-
 import java.util.Date;
 import java.util.List;
 
-/** The bar on the home screen. Tapping the meters cycles providers; the caption opens the app. */
+/**
+ * One provider on the home screen: its name and hottest reading, a meter for
+ * each limit and, when the widget is tall enough, which limit that is and
+ * when it resets. Tapping the name opens the app; anywhere else shows the next provider.
+ */
 public final class BarWidget extends AppWidgetProvider {
     private static final String CYCLE = "io.github.veigapunk.usagebar.CYCLE";
 
@@ -33,7 +36,7 @@ public final class BarWidget extends AppWidgetProvider {
         super.onReceive(context, intent);
     }
 
-    /** With nothing expanded in the app, the bar shows the first provider. */
+    /** Until one is picked, the widget shows the first provider. */
     private static String shown(Store store) {
         List<Merge.Entry> all = Sync.entries(store);
         if (Merge.find(all, store.selected()) != null) return store.selected();
@@ -63,39 +66,58 @@ public final class BarWidget extends AppWidgetProvider {
         RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.bar_widget);
         PendingIntent open = PendingIntent.getActivity(context, 0, new Intent(context, MainActivity.class),
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        v.setOnClickPendingIntent(R.id.caption, open);
         Store store = new Store(context);
-        List<Merge.Entry> all = Sync.entries(store);
-        Merge.Entry e = Merge.find(all, shown(store));
+        Merge.Entry e = Merge.find(Sync.entries(store), shown(store));
         if (e == null) {
-            v.setViewVisibility(R.id.chip, View.GONE);
-            v.setTextViewText(R.id.caption, context.getString(R.string.widget_empty));
+            v.setTextViewText(R.id.logo, "");
+            v.setTextViewText(R.id.name, context.getString(R.string.widget_empty));
+            v.setTextViewText(R.id.figure, "");
+            v.setViewVisibility(R.id.meters, View.GONE);
+            v.setViewVisibility(R.id.foot, View.GONE);
             v.setOnClickPendingIntent(android.R.id.background, open);
             return v;
         }
-        Chip chip = Chip.of(e.id, e.rec);
+        Summary s = Summary.of(e.id, e.rec);
         long now = System.currentTimeMillis();
-        float density = context.getResources().getDisplayMetrics().density;
-        int wide = Math.max(110, Math.min(400, options == null ? 180 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 180)));
-        int w = Math.round((wide - 28) * density), h = Math.round(26 * density);
-        Bitmap image = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-        new ChipDrawing(context, 15).draw(new Canvas(image), chip, true, true, w, h, false);
-        v.setViewVisibility(R.id.chip, View.VISIBLE);
-        v.setImageViewBitmap(R.id.chip, image);
-        v.setInt(R.id.chip, "setImageAlpha", e.stale(now) ? 140 : 255);
-        v.setContentDescription(R.id.chip, chip.describe(Rec.name(e.id)) + ". Tap for the next provider");
-        v.setTextViewText(R.id.caption, caption(context, e, chip));
+        boolean stale = e.stale(now);
+        int wide = Math.max(110, Math.min(400, size(options, AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 180)));
+        int tall = size(options, AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 48);
+        v.setTextViewText(R.id.logo, s.logo);
+        v.setTextViewText(R.id.name, s.name);
+        v.setTextViewText(R.id.figure, s.figure());
+        v.setTextColor(R.id.figure, stale ? Ui.FAINT : s.top != null ? Ui.heat(s.level) : Ui.FG);
+        v.setTextColor(R.id.name, stale ? Ui.MUTED : Ui.FG);
+        v.setViewVisibility(R.id.meters, View.VISIBLE);
+        v.setImageViewBitmap(R.id.meters, meters(context, s, wide - 32));
+        v.setInt(R.id.meters, "setImageAlpha", stale ? 120 : 255);
+        v.setContentDescription(R.id.meters, s.spoken + ". Tap for the next provider");
+        // Clock times, not countdowns: the launcher may keep this picture for a while.
+        java.text.DateFormat clock = DateFormat.getTimeFormat(context);
+        v.setViewVisibility(R.id.foot, tall >= 72 ? View.VISIBLE : View.GONE);
+        v.setTextViewText(R.id.caption, s.captionAt(clock, now));
+        v.setTextViewText(R.id.time, e.at > 0 ? clock.format(new Date(e.at)) : "");
         PendingIntent cycle = PendingIntent.getBroadcast(context, 1, new Intent(context, BarWidget.class).setAction(CYCLE),
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        v.setOnClickPendingIntent(R.id.chip, cycle);
+        v.setOnClickPendingIntent(android.R.id.background, cycle);
+        v.setOnClickPendingIntent(R.id.top, open);
         return v;
     }
 
-    /** Clock times, not countdowns: the launcher may keep this picture for a while. */
-    private static String caption(Context context, Merge.Entry e, Chip chip) {
-        StringBuilder out = new StringBuilder(Rec.name(e.id));
-        if (chip.hottest() != null) out.append(' ').append(Fmt.pct(chip.hottest()));
-        if (e.at > 0) out.append(" · ").append(DateFormat.getTimeFormat(context).format(new Date(e.at)));
-        return out.toString();
+    private static int size(Bundle options, String key, int fallback) {
+        int value = options == null ? 0 : options.getInt(key, 0);
+        return value > 0 ? value : fallback;
+    }
+
+    /** The provider's limits side by side, up to four, sharing the widget's width. */
+    private static Bitmap meters(Context context, Summary s, int wideDp) {
+        float d = context.getResources().getDisplayMetrics().density;
+        int w = Math.round(wideDp * d), h = Math.round(12 * d);
+        Bitmap image = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(image);
+        Paint paint = new Paint();
+        Double[] levels = s.levels(4);
+        float gap = 8 * d, each = (w - gap * (levels.length - 1)) / levels.length;
+        for (int i = 0; i < levels.length; i++) Meter.draw(canvas, paint, i * (each + gap), 0, each, h, levels[i], false, d);
+        return image;
     }
 }
