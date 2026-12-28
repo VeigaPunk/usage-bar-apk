@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Usage Bar</string>
+    <string name="sources">Sources</string>
+    <string name="widget_description">One provider at a time, like the bar on your PC. Tap to cycle.</string>
+    <string name="widget_empty">Open the app to connect a source</string>
+    <color name="bg">#111214</color>
+    <color name="muted">#A3A6AD</color>
+    <style name="App" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:colorBackground">@color/bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:colorAccent">#F2F2F2</item>
+    </style>
+</resources>
