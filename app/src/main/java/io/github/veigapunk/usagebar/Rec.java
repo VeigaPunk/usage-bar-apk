@@ -7,7 +7,7 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Provider records, in the shape of the PC's `~/.cache/ai-usage/status.json`. */
+/** Provider records, in the shape omarchy-usage-tray gives them. */
 final class Rec {
     static final String[] IDS = {
         "codex", "opencode-go", "minimax", "google", "anthropic", "omp-pass", "mistral", "amr", "vercel"};

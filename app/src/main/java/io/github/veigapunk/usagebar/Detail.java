@@ -53,10 +53,10 @@ final class Detail {
         JSONObject snap = rec.optJSONObject("snapshot");
         int reports = snap == null ? 0 : snap.optInt("reports", 0);
         Section limits = new Section("");
-        for (JSONObject w : Rec.windows(rec)) limits.lines.add(window(w, reports, now));
+        List<JSONObject> rows = Rec.list(rec, "account_usage");
+        for (JSONObject w : Rec.windows(rec)) if (!repeats(w, rows.size())) limits.lines.add(window(w, reports, now));
         if (!limits.lines.isEmpty()) out.add(limits);
 
-        List<JSONObject> rows = Rec.list(rec, "account_usage");
         boolean failing = false;
         for (JSONObject row : rows) failing |= !Rec.str(row, "error").isEmpty();
         if (rows.size() > 1 || failing) {
@@ -103,13 +103,24 @@ final class Detail {
         return s;
     }
 
-    private static Line window(JSONObject w, int reports, long now) {
+    /** With a single account, its "hottest account" only repeats a window already listed. */
+    static boolean repeats(JSONObject w, int accounts) {
+        return accounts <= 1 && "special".equals(Rec.str(w, "kind")) && "Hottest account".equals(Rec.str(w, "label"));
+    }
+
+    /** A window's name as shown to the person. */
+    static String label(JSONObject w, int reports) {
         String label = Rec.str(w, "label");
         if (label.isEmpty()) label = Rec.str(w, "kind");
         // The count repeats the header unless a window has fewer reports.
         String count = reports + "-account ";
         if (label.startsWith(count)) label = label.substring(count.length());
         if (!label.isEmpty()) label = Character.toUpperCase(label.charAt(0)) + label.substring(1);
+        return label;
+    }
+
+    private static Line window(JSONObject w, int reports, long now) {
+        String label = label(w, reports);
         Double pct = Rec.pct(w), left = Chip.extra(w, "remaining_usd"), spent = Chip.extra(w, "spent_usd"), budget = Chip.extra(w, "budget_usd");
         String reset = Fmt.resetPhrase(Rec.str(w, "resets_at"), now);
         if (pct == null && left != null) return new Line(label, Fmt.usd(left), reset, null, false);
@@ -131,7 +142,8 @@ final class Detail {
             return new Line(name.get(0), Fmt.NONE, Fmt.reason(error), null, false);
         }
         if (!plan.isEmpty()) name.add(plan);
-        if (!who.isEmpty()) name.add(who.length() > 8 ? who.substring(0, 8) : who);
+        // An email is how the person knows the account; an opaque id is only told apart by its start.
+        if (!who.isEmpty()) name.add(who.contains("@") || who.length() <= 8 ? who : who.substring(0, 8));
         String label = Rec.str(row, "label").replaceAll("(?i)\\s+limit$", "");
         if (!label.isEmpty()) note.add(label);
         if (wallet != null && pct != null) note.add(Fmt.usd(wallet) + " wallet");
