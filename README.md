@@ -51,4 +51,13 @@ You can add several accounts or keys for one provider; the app shows their avera
 
 Needs JDK 17+ and the Android SDK (platform 36). The release APK comes out unsigned.
 
+## iPhone and iPad
+
+`ios/` holds a native version for iOS 16 or newer, with the same providers, screens and rules. It has no home screen widget and refreshes only while it is open; keys and sign-ins are kept in the iOS Keychain. The `iOS` workflow tests it in a simulator and builds `usage-bar.ipa`, which you install with SideStore, AltStore or Sideloadly and your own Apple ID. With a free Apple ID the app has to be renewed every 7 days.
+
+```bash
+swift test --package-path ios/UsageCore
+cd ios && xcodegen generate && open UsageBar.xcodeproj
+```
+
 MIT. JetBrains Mono is bundled under the [SIL Open Font License](docs/OFL.txt).
