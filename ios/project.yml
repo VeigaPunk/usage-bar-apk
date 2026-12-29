@@ -1,0 +1,61 @@
+# XcodeGen spec: `xcodegen generate` in this folder writes UsageBar.xcodeproj (not tracked).
+name: UsageBar
+options:
+  deploymentTarget:
+    iOS: "16.0"
+packages:
+  UsageCore:
+    path: UsageCore
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+    # The Android versionName. Raise CURRENT_PROJECT_VERSION for every published build.
+    MARKETING_VERSION: "0.3.0"
+    CURRENT_PROJECT_VERSION: "1"
+    # No team: CI builds for iPhone unsigned and the sideloading tool signs with the person's own Apple ID.
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: ""
+    "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
+targets:
+  UsageBar:
+    type: application
+    platform: iOS
+    sources:
+      - App/Sources
+      - App/Resources
+      # The Android app's type.
+      - path: ../app/src/main/res/font/mono.ttf
+        buildPhase: resources
+      - path: ../app/src/main/res/font/mono_bold.ttf
+        buildPhase: resources
+      - path: ../docs/OFL.txt
+        buildPhase: resources
+    dependencies:
+      - package: UsageCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.veigapunk.usagebar
+        INFOPLIST_FILE: App/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_IDENTITY: ""
+        "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
+  UsageBarUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: UsageBar
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.veigapunk.usagebar.uitests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  UsageBar:
+    build:
+      targets:
+        UsageBar: all
+        UsageBarUITests: [test]
+    test:
+      targets: [UsageBarUITests]
