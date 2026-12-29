@@ -1,0 +1,9 @@
+{
+  "tag": "v0.3.0",
+  "title": "Usage Bar 0.3.0",
+  "file": "usage-bar-0.3.0.ipa",
+  "run": 52390449701,
+  "artifact": "usage-bar-ipa",
+  "sha256": "0a4fef0c7ba0d91f43d2d136e9dd60db0d9e6eb47d8dcaf86e1edc30945baca8",
+  "notes": "## iPhone\n\n`usage-bar-0.3.0.ipa` is the iPhone and iPad version, for iOS 16.0 or later. Install it with SideStore, AltStore or Sideloadly, which sign it with your own Apple ID; with a free Apple ID it has to be refreshed every 7 days. It was tested on the iPhone simulator, not yet on a real iPhone.\n\nSHA-256: `0a4fef0c7ba0d91f43d2d136e9dd60db0d9e6eb47d8dcaf86e1edc30945baca8`\n"
+}
