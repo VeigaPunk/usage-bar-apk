@@ -1,1 +1,2 @@
 0976f6a2c4ee33ed31178e0ba4a06304feb9aa5ffcabbabfe1c636726154bf3d  usage-bar-0.3.0.apk
+3dac54c6b2a977ce97d0d280ad3d72712edd13fa0e84386157b2c69579ae5205  usage-bar-0.3.1.apk
