@@ -77,7 +77,7 @@ final class UsageTests: XCTestCase {
         let s = Summary(rec)
         XCTAssertEqual(s.level, .critical)
         XCTAssertEqual(s.figure, "96%")
-        XCTAssertEqual(s.caption(now), "Hottest account, resets in 11d 12h")
+        XCTAssertEqual(s.caption(now), "Monthly (hottest account), resets in 11d 12h")
         XCTAssertEqual(s.spoken, "OpenCode Go, 30%, 96%")
         let d = Detail.sections(rec, now: now)
         XCTAssertEqual(d[0].lines[0].label, "Weekly")
@@ -156,6 +156,20 @@ final class UsageTests: XCTestCase {
         XCTAssertEqual(refused.reason, "forbidden")
     }
 
+    func testMistralBudgetAndVibeHeadline() {
+        let spent = Record(.mistral, reason: "budget_exhausted", windows: [
+            Window(kind: "monthly", label: "API budget", pct: 100),
+            Window(kind: "vibe-monthly", label: "Vibe allowance", pct: 20)])
+        XCTAssertEqual(Detail.alert(spent), "API budget is spent. Vibe still works, with 20% of its allowance used.")
+        XCTAssertEqual(Summary(spent).top, 100)
+        let vibeOnly = Record(.mistral, windows: [Window(kind: "vibe-monthly", label: "Vibe allowance", pct: 97)])
+        XCTAssertEqual(Summary(vibeOnly).figure, "97%")
+        let bothGone = Record(.mistral, reason: "budget_exhausted", windows: [
+            Window(kind: "monthly", label: "API budget", pct: 100),
+            Window(kind: "vibe-monthly", label: "Vibe allowance", pct: 100)])
+        XCTAssertEqual(Detail.alert(bothGone), "Budget is spent. Mistral is refusing requests.")
+    }
+
     func testVercelShowsTokenPassAndANegativeBalance() async {
         let b = "https://ai-gateway.vercel.sh/v1/"
         let http = Fake([(b + "credits", "k", .success("{'balance':'-1.25','total_used':'9.5','token_pass':{'granted':'20','remaining':'5',"
@@ -171,6 +185,14 @@ final class UsageTests: XCTestCase {
         XCTAssertEqual(s.amount, "-$1.25")
         let gateway = Detail.sections(rec, now: now)[1].lines
         XCTAssertEqual(gateway[1], Detail.Line(label: "b", value: "$2.50", note: "3 requests · 1.5K tokens"))
+    }
+
+    func testSingularCountsReadPlainly() {
+        let models = (0..<7).map { Gateway.Model(name: "m\($0)", usd: 0, requests: $0 == 0 ? 1 : 3, tokens: $0 == 0 ? 1 : 1500) }
+        let gateway = Detail.sections(Record(.vercel, gateway: Gateway(models: models)), now: now)[0]
+        XCTAssertEqual(gateway.lines[0].note, "1 request · 1 token")
+        XCTAssertEqual(gateway.lines[1].note, "3 requests · 1.5K tokens")
+        XCTAssertEqual(gateway.footer, "1 more model")
     }
 
     func testAFailedRefreshKeepsTheLastReadingAndItsAge() throws {

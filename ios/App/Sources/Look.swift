@@ -5,7 +5,7 @@ import UsageCore
 /// Color means heat: a meter is blue while there is room, amber from 80% and red from 95%.
 enum Look {
     static let bg = Color(hex: 0x1A1B26), raised = Color(hex: 0x24283B), fg = Color(hex: 0xC0CAF5), muted = Color(hex: 0x9AA5CE)
-    static let faint = Color(hex: 0x737AA2), track = Color(hex: 0x2F334D), line = Color(hex: 0x292E42), edge = Color(hex: 0x414868)
+    static let faint = Color(hex: 0x8590B8), track = Color(hex: 0x2F334D), line = Color(hex: 0x292E42), edge = Color(hex: 0x414868)
     static let cool = Color(hex: 0x7AA2F7), warm = Color(hex: 0xE0AF68), hot = Color(hex: 0xF7768E)
     static let warmDim = Color(hex: 0x4C4037), hotDim = Color(hex: 0x513240)
     /// The column that names and details line up behind.

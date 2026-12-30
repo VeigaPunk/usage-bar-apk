@@ -147,8 +147,9 @@ final class Rec {
         int good = rows.size() - failed;
         if (hottest != null) {
             boolean whole = failed == 0;
-            windows.put(window("special", "Hottest account", whole ? pct(hottest) : null,
-                whole ? str(hottest, "resets_at") : null, null));
+            String label = str(hottest, "label");
+            windows.put(window("special", label.isEmpty() ? "Hottest account" : label + " (hottest account)",
+                whole ? pct(hottest) : null, whole ? str(hottest, "resets_at") : null, null));
         }
         if (failed == 0 && good > 0 && wallets == good) {
             windows.put(window("credits", "Wallet", null, null, new JSONObject().put("remaining_usd", wallet)));

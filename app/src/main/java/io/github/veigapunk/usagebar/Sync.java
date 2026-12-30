@@ -13,11 +13,14 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /** One refresh of every source. Blocking: call it off the main thread. */
 final class Sync {
     static final Object LOCK = new Object();
     private static final Object RUN = new Object();
+    private static final long BUDGET_MS = 90_000;
 
     private Sync() {}
 
@@ -38,8 +41,10 @@ final class Sync {
                 List<JSONObject> accounts = store.codex();
                 Future<JSONObject> codex = accounts.isEmpty() ? null : pool.submit(() ->
                     Codex.probe(accounts, Http.DIRECT, Http.POST, store::renewCodex, System.currentTimeMillis()));
+                long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(BUDGET_MS);
                 for (Map.Entry<String, Future<JSONObject>> e : direct.entrySet()) {
-                    JSONObject rec = e.getValue().get();
+                    JSONObject rec = get(e.getValue(), deadline);
+                    if (rec == null) continue;
                     synchronized (LOCK) {
                         // The keys may have changed while the request was out.
                         if (!store.keys(e.getKey()).equals(asked.get(e.getKey()))) continue;
@@ -47,9 +52,11 @@ final class Sync {
                     }
                 }
                 if (codex != null) {
-                    JSONObject rec = codex.get();
-                    synchronized (LOCK) {
-                        if (names(store.codex()).equals(names(accounts))) save(store, "codex", rec);
+                    JSONObject rec = get(codex, deadline);
+                    if (rec != null) {
+                        synchronized (LOCK) {
+                            if (names(store.codex()).equals(names(accounts))) save(store, "codex", rec);
+                        }
                     }
                 }
             } catch (InterruptedException e) {
@@ -60,6 +67,20 @@ final class Sync {
                 pool.shutdownNow();
             }
             BarWidget.updateAll(context);
+        }
+    }
+
+    private static JSONObject get(Future<JSONObject> future, long deadline) throws InterruptedException, ExecutionException {
+        long left = deadline - System.nanoTime();
+        if (left <= 0) {
+            future.cancel(true);
+            return null;
+        }
+        try {
+            return future.get(left, TimeUnit.NANOSECONDS);
+        } catch (TimeoutException e) {
+            future.cancel(true);
+            return null;
         }
     }
 

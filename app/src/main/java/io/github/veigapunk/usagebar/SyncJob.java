@@ -10,6 +10,8 @@ import android.content.Context;
 /** Refreshes in the background every 15 minutes, the shortest period Android allows. */
 public final class SyncJob extends JobService {
     private static final int ID = 1;
+    private volatile Thread worker;
+    private volatile boolean stopped;
 
     static void schedule(Context context) {
         JobScheduler jobs = context.getSystemService(JobScheduler.class);
@@ -27,15 +29,29 @@ public final class SyncJob extends JobService {
 
     @Override
     public boolean onStartJob(JobParameters params) {
-        new Thread(() -> {
-            Sync.run(this);
-            jobFinished(params, false);
-        }, "sync").start();
+        Thread thread;
+        synchronized (this) {
+            stopped = false;
+            thread = new Thread(() -> {
+                Sync.run(this);
+                synchronized (SyncJob.this) {
+                    if (!stopped) jobFinished(params, false);
+                }
+            }, "sync");
+            worker = thread;
+        }
+        thread.start();
         return true;
     }
 
     @Override
     public boolean onStopJob(JobParameters params) {
+        Thread thread;
+        synchronized (this) {
+            stopped = true;
+            thread = worker;
+        }
+        if (thread != null) thread.interrupt();
         return false;
     }
 }

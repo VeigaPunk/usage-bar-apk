@@ -11,7 +11,7 @@
     <color name="raised">#24283B</color>
     <color name="fg">#C0CAF5</color>
     <color name="muted">#9AA5CE</color>
-    <color name="faint">#737AA2</color>
+    <color name="faint">#8590B8</color>
     <color name="edge">#414868</color>
     <dimen name="widget_radius">20dp</dimen>
     <style name="App" parent="android:Theme.Material.NoActionBar">

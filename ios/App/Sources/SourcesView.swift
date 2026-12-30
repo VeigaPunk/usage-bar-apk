@@ -92,7 +92,7 @@ struct SourcesView: View {
                     .buttonStyle(Boxed(small: true))
                     .fixedSize()
                     .disabled(model.starting != nil)
-                    .accessibilityLabel("\(action), \(p.name)")
+                    .accessibilityLabel(model.starting == p ? "Asking \(p.name) for a code" : "\(action), \(p.name)")
             }
         }
         .padding(.vertical, 12)
@@ -148,6 +148,7 @@ private struct KeySheet: View {
     @EnvironmentObject private var model: Model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var phase
     @State private var text = ""
     @State private var problem = ""
     @FocusState private var typing: Bool
@@ -183,6 +184,7 @@ private struct KeySheet: View {
             .padding(20)
         }
         .background(Look.raised.ignoresSafeArea())
+        .overlay { if phase != .active { Look.bg.ignoresSafeArea() } }
         .presentationDetents([.height(280), .large])
         .onAppear { typing = true }
     }

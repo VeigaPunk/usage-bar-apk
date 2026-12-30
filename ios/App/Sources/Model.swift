@@ -67,14 +67,29 @@ final class Model: ObservableObject {
         guard asked || Date().timeIntervalSince(lastRefresh) >= Model.gap else { return }
         refreshing = true
         // Leaving the app must not cut off a renewed sign-in on its way here: it can be used only once.
-        let hold = UIApplication.shared.beginBackgroundTask(withName: "refresh")
-        repeat {
-            again = false
-            await ask()
-        } while again
-        lastRefresh = Date()
+        let hold = BackgroundHold()
+        let work = Task { [weak self] in
+            guard let self else { return }
+            repeat {
+                self.again = false
+                await self.ask()
+            } while self.again && !Task.isCancelled
+        }
+        let id = UIApplication.shared.beginBackgroundTask(withName: "refresh") {
+            hold.end()
+            work.cancel()
+        }
+        hold.set(id)
+        await withTaskCancellationHandler(operation: {
+            await work.value
+        }, onCancel: {
+            work.cancel()
+        })
+        let cancelled = work.isCancelled
+        hold.end()
+        again = false
         refreshing = false
-        UIApplication.shared.endBackgroundTask(hold)
+        if !cancelled { lastRefresh = Date() }
     }
 
     private func ask() async {
@@ -91,7 +106,7 @@ final class Model: ObservableObject {
             for await rec in group {
                 // The keys or accounts may have changed while the request was out.
                 let same = rec.provider == .codex ? accounts.map(\.id) == signedIn.map(\.id) : keys[rec.provider] == asked[rec.provider]
-                if same { store(rec.provider, .next(after: entry(rec.provider), rec, now: Date())) }
+                if same, !Task.isCancelled { store(rec.provider, .next(after: entry(rec.provider), rec, now: Date())) }
             }
         }
     }
@@ -100,7 +115,9 @@ final class Model: ObservableObject {
     private func renewed(_ account: Account) {
         guard let i = accounts.firstIndex(where: { $0.id == account.id }) else { return }
         accounts[i] = account
-        _ = vault.save(accounts, "codex")
+        if !vault.save(accounts, "codex"), !vault.save(accounts, "codex") {
+            say("This phone couldn't store a renewed Codex sign-in. If it restarts, you may need to sign in again.")
+        }
     }
 
     private func store(_ p: Provider, _ entry: Entry?) {
@@ -153,6 +170,7 @@ final class Model: ObservableObject {
     func signIn(_ p: Provider) {
         guard starting == nil else { return }
         starting = p
+        UIAccessibility.post(notification: .announcement, argument: "Asking \(p.name) for a code")
         Task {
             defer { starting = nil }
             do {
@@ -219,5 +237,32 @@ final class Model: ObservableObject {
             try? await Task.sleep(nanoseconds: 4_000_000_000)
             if !Task.isCancelled { toast = nil }
         }
+    }
+}
+
+/// Ends one background task identifier once, whether iOS's timer or the refresh finishes first.
+private final class BackgroundHold: @unchecked Sendable {
+    private let lock = NSLock()
+    private var id: UIBackgroundTaskIdentifier?
+    private var finished = false
+
+    func set(_ id: UIBackgroundTaskIdentifier) {
+        lock.lock()
+        if finished {
+            lock.unlock()
+            UIApplication.shared.endBackgroundTask(id)
+            return
+        }
+        self.id = id
+        lock.unlock()
+    }
+
+    func end() {
+        lock.lock()
+        finished = true
+        let value = id
+        id = nil
+        lock.unlock()
+        if let value { UIApplication.shared.endBackgroundTask(value) }
     }
 }

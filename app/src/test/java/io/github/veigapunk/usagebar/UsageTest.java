@@ -149,6 +149,47 @@ public class UsageTest {
         assertEquals("forbidden", Rec.str(probe("mistral", http, "k1"), "reason"));
     }
 
+    @Test public void mistralVibeCountsForHeadlineAndAlert() throws Exception {
+        org.json.JSONArray windows = new org.json.JSONArray()
+            .put(Rec.window("monthly", "API budget", 100.0, null, null))
+            .put(Rec.window("vibe-monthly", "Vibe allowance", 20.0, null, null));
+        JSONObject rec = Rec.failed("mistral", "").put("status", "ok").put("reason", "budget_exhausted").put("windows", windows);
+        assertEquals("API budget is spent. Vibe still works, with 20% of its allowance used.", Detail.alert(rec));
+        rec.put("last_error", "timeout");
+        assertEquals("API budget is spent. Vibe still works, with 20% of its allowance used. "
+            + "Last refresh failed: The provider did not answer in time", Detail.alert(rec));
+        rec.remove("last_error");
+        windows.getJSONObject(1).put("used_pct", 100);
+        assertEquals("Budget is spent. Mistral is refusing requests.", Detail.alert(rec));
+
+        Summary vibeHot = Summary.of("mistral", new JSONObject().put("windows", new org.json.JSONArray()
+            .put(Rec.window("monthly", "API budget", 5.0, null, null))
+            .put(Rec.window("vibe-monthly", "Vibe allowance", 97.0, null, null))));
+        assertEquals(97.0, vibeHot.top, 0);
+        assertEquals("Vibe allowance", vibeHot.caption(NOW));
+        assertEquals(Chip.CRITICAL, vibeHot.level);
+
+        Summary vibeOnly = Summary.of("mistral", new JSONObject().put("windows", new org.json.JSONArray()
+            .put(Rec.window("vibe-monthly", "Vibe allowance", 80.0, null, null))));
+        assertEquals(80.0, vibeOnly.top, 0);
+        assertEquals("80%", vibeOnly.figure());
+        assertEquals("Vibe allowance", vibeOnly.caption(NOW));
+    }
+
+    @Test public void hottestWindowNamesItsLimit() throws Exception {
+        String url = "https://opencode.ai/zen/go/v1/usage";
+        Fake http = new Fake()
+            .on(url, "k1", "{'usage':{'rolling':{'percent':85,'resetsAt':'2026-12-28T14:00:00Z'},'weekly':{'percent':20}}}")
+            .on(url, "k2", "{'usage':{'rolling':{'percent':10},'weekly':{'percent':60,'resetsAt':'2026-12-30T00:00:00Z'}}}");
+        JSONObject rec = probe("opencode-go", http, "k1", "k2");
+        JSONObject special = Rec.window(rec, "special");
+        assertEquals("5 Hour (hottest account)", Rec.str(special, "label"));
+        assertFalse(Detail.repeats(special, 2));
+        assertTrue(Detail.repeats(special, 1));
+        Summary s = Summary.of("opencode-go", rec);
+        assertEquals("5 Hour (hottest account), resets in 2h", s.caption(NOW));
+    }
+
     @Test public void vercelShowsTokenPassAndANegativeBalance() throws Exception {
         String b = "https://ai-gateway.vercel.sh/v1/";
         Fake http = new Fake().on(b + "credits", "k", "{'balance':'-1.25','total_used':'9.5','token_pass':{'granted':'20','remaining':'5',"
@@ -164,6 +205,25 @@ public class UsageTest {
         List<Detail.Line> gw = Detail.of("vercel", rec, NOW).get(1).lines;
         assertEquals("b", gw.get(1).label);
         assertEquals("3 requests · 1.5K tokens", gw.get(1).note);
+    }
+
+    @Test public void singularCountsReadPlainly() throws Exception {
+        org.json.JSONArray models = new org.json.JSONArray();
+        for (int i = 0; i < 7; i++) {
+            models.put(new JSONObject().put("model", "m" + i).put("requests", i == 0 ? 1 : 3)
+                .put("input_tokens", i == 0 ? 1 : 1500).put("output_tokens", 0));
+        }
+        JSONObject rec = new JSONObject()
+            .put("spend", new JSONObject().put("month", "2026-12").put("tokens", 1).put("replies", 1)
+                .put("by_model", new org.json.JSONArray().put(new JSONObject().put("model", "a").put("tokens", 1))))
+            .put("ai_gateway", new JSONObject().put("models", models));
+        List<Detail.Section> s = Detail.of("vercel", rec, NOW);
+        Detail.Section spend = s.get(0), gw = s.get(1);
+        assertEquals("1 token · 1 reply · today $0.00", spend.lines.get(0).note);
+        assertEquals("1 token", spend.lines.get(1).note);
+        assertEquals("1 request · 1 token", gw.lines.get(0).note);
+        assertEquals("3 requests · 1.5K tokens", gw.lines.get(1).note);
+        assertEquals("1 more model", gw.footer);
     }
 
     private static JSONObject rec(int pct) throws Exception {

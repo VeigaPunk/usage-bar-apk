@@ -131,7 +131,8 @@ public struct Record: Codable, Equatable, Sendable {
         var hottest: Window?
         for w in good.compactMap(\.top) where hottest == nil || w.pct! > hottest!.pct! { hottest = w }
         if let hottest {
-            rec.windows.append(Window(kind: "special", label: "Hottest account", pct: whole ? hottest.pct : nil,
+            let label = hottest.label.isEmpty ? "Hottest account" : hottest.label + " (hottest account)"
+            rec.windows.append(Window(kind: "special", label: label, pct: whole ? hottest.pct : nil,
                                       resetsAt: whole ? hottest.resetsAt : nil))
         }
         let wallets = good.compactMap(\.remainingUSD)

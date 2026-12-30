@@ -242,7 +242,7 @@ public final class SourcesActivity extends Activity {
     }
 
     private void askOnce() {
-        SignIn.Pending p = store.pending();
+        SignIn.Pending p = store.pendingIncludingExpired();
         if (p == null) {
             if (shown) render();
             return;
@@ -266,7 +266,7 @@ public final class SourcesActivity extends Activity {
 
     private void answered(SignIn.Pending p, String got, String failed) {
         asking = false;
-        SignIn.Pending now = store.pending();
+        SignIn.Pending now = store.pendingIncludingExpired();
         // Cancelled, or replaced by a newer sign-in, while the request was out.
         if (now == null || !now.device.equals(p.device)) {
             if (visible && now != null) main.post(ask);

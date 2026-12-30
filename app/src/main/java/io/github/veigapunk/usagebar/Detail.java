@@ -35,17 +35,19 @@ final class Detail {
 
     /** What is wrong, in words; empty when nothing is. */
     static String alert(JSONObject rec) {
+        String reason;
         if ("budget_exhausted".equals(Rec.str(rec, "reason")) && "mistral".equals(Rec.str(rec, "id"))) {
-            for (JSONObject row : Rec.list(rec, "account_usage")) {
-                if (!"ok".equals(Rec.str(row, "vibe_status"))) continue;
-                Double vibe = Rec.pct(Rec.window(rec, "vibe-monthly"));
-                return "API budget is spent. Vibe still works" + (vibe == null ? "." : ", with " + Fmt.pct(vibe) + " of its allowance used.");
-            }
-            return "Budget is spent. Mistral is refusing requests.";
+            Double vibe = Rec.pct(Rec.window(rec, "vibe-monthly"));
+            reason = vibe != null && vibe < 100
+                ? "API budget is spent. Vibe still works, with " + Fmt.pct(vibe) + " of its allowance used."
+                : "Budget is spent. Mistral is refusing requests.";
+        } else {
+            reason = Fmt.reason(Rec.str(rec, "reason"));
         }
-        String reason = Fmt.reason(Rec.str(rec, "reason")), last = Fmt.reason(Rec.str(rec, "last_error"));
+        String last = Fmt.reason(Rec.str(rec, "last_error"));
         if (last.isEmpty()) return reason;
-        return (reason.isEmpty() ? "" : reason + ". ") + "Last refresh failed: " + last;
+        if (reason.isEmpty()) return "Last refresh failed: " + last;
+        return (reason.endsWith(".") ? reason + " " : reason + ". ") + "Last refresh failed: " + last;
     }
 
     static List<Section> of(String id, JSONObject rec, long now) {
@@ -75,10 +77,10 @@ final class Detail {
         JSONObject spend = rec.optJSONObject("spend");
         if (spend != null && !Rec.str(spend, "month").isEmpty()) {
             Section s = new Section("Spend in " + Rec.str(spend, "month"));
-            s.lines.add(new Line("Total", Fmt.usd(or0(spend, "usd")), Fmt.tokens(or0(spend, "tokens")) + " tokens · "
-                + (long) or0(spend, "replies") + " replies · today " + Fmt.usd(or0(spend, "today_usd")), null, false));
+            s.lines.add(new Line("Total", Fmt.usd(or0(spend, "usd")), tokens(or0(spend, "tokens")) + " · "
+                + count((long) or0(spend, "replies"), "reply", "replies") + " · today " + Fmt.usd(or0(spend, "today_usd")), null, false));
             for (JSONObject m : Rec.list(spend, "by_model")) {
-                s.lines.add(new Line(Rec.str(m, "model"), Fmt.usd(or0(m, "usd")), Fmt.tokens(or0(m, "tokens")) + " tokens", null, false));
+                s.lines.add(new Line(Rec.str(m, "model"), Fmt.usd(or0(m, "usd")), tokens(or0(m, "tokens")), null, false));
             }
             s.footer = "omp catalog prices, for replies omp recorded";
             out.add(s);
@@ -95,17 +97,18 @@ final class Detail {
         else if (total != null) s.lines.add(new Line("Used so far", Fmt.usd(total), "", null, false));
         List<JSONObject> models = Rec.list(gw, "models");
         for (JSONObject m : models.subList(0, Math.min(6, models.size()))) {
-            s.lines.add(new Line(Rec.str(m, "model"), Fmt.usd(or0(m, "cost_usd")), (long) or0(m, "requests") + " requests · "
-                + Fmt.tokens(or0(m, "input_tokens") + or0(m, "output_tokens")) + " tokens", null, false));
+            s.lines.add(new Line(Rec.str(m, "model"), Fmt.usd(or0(m, "cost_usd")),
+                count((long) or0(m, "requests"), "request", "requests") + " · "
+                    + tokens(or0(m, "input_tokens") + or0(m, "output_tokens")), null, false));
         }
-        if (models.size() > 6) s.footer = models.size() - 6 + " more models";
+        if (models.size() > 6) s.footer = count(models.size() - 6, "more model", "more models");
         else if (models.isEmpty()) s.footer = "Spend per model: " + (Rec.str(gw, "error").isEmpty() ? "none this month" : Fmt.reason(Rec.str(gw, "error")));
         return s;
     }
 
     /** With a single account, its "hottest account" only repeats a window already listed. */
     static boolean repeats(JSONObject w, int accounts) {
-        return accounts <= 1 && "special".equals(Rec.str(w, "kind")) && "Hottest account".equals(Rec.str(w, "label"));
+        return accounts <= 1 && "special".equals(Rec.str(w, "kind"));
     }
 
     /** A window's name as shown to the person. */
@@ -153,6 +156,14 @@ final class Detail {
         if (at != null && now - at > Merge.STALE_MS) note.add("read " + Fmt.age((now - at) / 1000));
         String value = pct == null && wallet != null ? Fmt.usd(wallet) : Fmt.pct(pct);
         return new Line(String.join("  ", name), value, String.join(" · ", note), pct, pct != null);
+    }
+
+    private static String count(long n, String one, String many) {
+        return n + " " + (n == 1 ? one : many);
+    }
+
+    private static String tokens(double n) {
+        return Fmt.tokens(n) + (n == 1 ? " token" : " tokens");
     }
 
     private static double or0(JSONObject o, String key) {

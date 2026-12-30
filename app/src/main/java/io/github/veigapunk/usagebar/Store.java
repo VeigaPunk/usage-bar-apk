@@ -45,12 +45,17 @@ final class Store {
         prefs.edit().remove("pc").apply();
     }
 
-    String selected() {
-        return prefs.getString("selected", "");
+    /** The provider this widget shows; widgets placed before per-widget choice fall back to the old key. */
+    String selected(int widgetId) {
+        return prefs.getString("widget.selected." + widgetId, prefs.getString("selected", ""));
     }
 
-    void select(String id) {
-        prefs.edit().putString("selected", id).apply();
+    void select(int widgetId, String id) {
+        prefs.edit().putString("widget.selected." + widgetId, id).apply();
+    }
+
+    void forgetSelected(int widgetId) {
+        prefs.edit().remove("widget.selected." + widgetId).apply();
     }
 
     /** A random id, sent only where a provider asks for a stable client id. */
@@ -153,9 +158,14 @@ final class Store {
 
     /** A sign-in the user is approving in the browser; it survives this app being closed meanwhile. */
     SignIn.Pending pending() {
-        String json = open(prefs.getString("pending", null));
-        SignIn.Pending p = json == null ? null : SignIn.Pending.fromJson(json);
+        SignIn.Pending p = pendingIncludingExpired();
         return p == null || p.expiresAt <= System.currentTimeMillis() ? null : p;
+    }
+
+    /** Also returns an expired sign-in, so polling can say why it stopped and clear it. */
+    SignIn.Pending pendingIncludingExpired() {
+        String json = open(prefs.getString("pending", null));
+        return json == null ? null : SignIn.Pending.fromJson(json);
     }
 
     boolean setPending(SignIn.Pending p) {
@@ -186,26 +196,30 @@ final class Store {
     }
 
     JSONObject read(String name) {
-        try {
-            return new JSONObject(new String(file(name).readFully(), StandardCharsets.UTF_8));
-        } catch (IOException | JSONException e) {
-            return new JSONObject();
+        synchronized (Sync.LOCK) {
+            try {
+                return new JSONObject(new String(file(name).readFully(), StandardCharsets.UTF_8));
+            } catch (IOException | JSONException e) {
+                return new JSONObject();
+            }
         }
     }
 
     void write(String name, JSONObject value) {
-        AtomicFile file = file(name);
-        if (value == null) {
-            file.delete();
-            return;
-        }
-        FileOutputStream out = null;
-        try {
-            out = file.startWrite();
-            out.write(value.toString().getBytes(StandardCharsets.UTF_8));
-            file.finishWrite(out);
-        } catch (IOException e) {
-            if (out != null) file.failWrite(out);
+        synchronized (Sync.LOCK) {
+            AtomicFile file = file(name);
+            if (value == null) {
+                file.delete();
+                return;
+            }
+            FileOutputStream out = null;
+            try {
+                out = file.startWrite();
+                out.write(value.toString().getBytes(StandardCharsets.UTF_8));
+                file.finishWrite(out);
+            } catch (IOException e) {
+                if (out != null) file.failWrite(out);
+            }
         }
     }
 

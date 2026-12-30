@@ -60,6 +60,7 @@ public enum Codex {
     public static func probe(_ accounts: [Account], http: Http, now: Date, keep: @Sendable (Account) async -> Void) async -> Record {
         var rows: [Row] = []
         for (i, account) in accounts.enumerated() {
+            if Task.isCancelled { break }
             var row: Row
             do {
                 row = try await read(account, http, now, keep)
@@ -75,6 +76,7 @@ public enum Codex {
     }
 
     private static func renew(_ old: Account, _ http: Http, _ now: Date, _ keep: @Sendable (Account) async -> Void) async throws -> Account {
+        try Task.checkCancellation()
         do {
             let r = try await http.send(.post(token, .form([
                 ("grant_type", "refresh_token"), ("client_id", client), ("refresh_token", old.refresh)])))
