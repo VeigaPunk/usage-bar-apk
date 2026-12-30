@@ -123,8 +123,6 @@ public final class MainActivity extends Activity {
     }
 
     private void open(String id) {
-        store.select(id);
-        BarWidget.updateAll(this);
         startActivity(new Intent(this, ProviderActivity.class).putExtra(ProviderActivity.ID, id));
     }
 

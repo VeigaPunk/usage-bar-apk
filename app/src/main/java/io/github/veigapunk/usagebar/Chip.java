@@ -33,10 +33,6 @@ final class Chip {
         read.add(pct);
     }
 
-    private void quiet(Double pct) {
-        parts.add(pct == null ? new Part(null, Fmt.NONE) : new Part(pct, null));
-    }
-
     private void text(String s) {
         parts.add(new Part(null, s));
     }
@@ -76,8 +72,8 @@ final class Chip {
             case "mistral": {
                 JSONObject month = Rec.window(rec, "monthly"), vibe = Rec.window(rec, "vibe-monthly");
                 Double spent = extra(month, "spent_usd");
-                if (Rec.pct(month) != null || vibe != null) c.meter(Rec.pct(month));
-                if (vibe != null) c.quiet(Rec.pct(vibe));
+                if (Rec.pct(month) != null) c.meter(Rec.pct(month));
+                if (Rec.pct(vibe) != null) c.meter(Rec.pct(vibe));
                 if (spent != null) c.text(Fmt.usd(spent));
                 break;
             }

@@ -17,6 +17,7 @@ final class Web: NSObject, Http, URLSessionTaskDelegate {
     }()
 
     func send(_ request: Request) async throws -> JSON {
+        try Task.checkCancellation()
         guard let url = URL(string: request.url), url.scheme == "https" else { throw Fail("bad_payload") }
         var r = URLRequest(url: url)
         for (name, value) in request.headers { r.setValue(value, forHTTPHeaderField: name) }

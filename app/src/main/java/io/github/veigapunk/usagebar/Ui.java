@@ -22,7 +22,7 @@ import android.widget.TextView;
  * Color means heat: a meter is blue while there is room, amber from 80% and red from 95%.
  */
 final class Ui {
-    static final int BG = 0xFF1A1B26, RAISED = 0xFF24283B, FG = 0xFFC0CAF5, MUTED = 0xFF9AA5CE, FAINT = 0xFF737AA2;
+    static final int BG = 0xFF1A1B26, RAISED = 0xFF24283B, FG = 0xFFC0CAF5, MUTED = 0xFF9AA5CE, FAINT = 0xFF8590B8;
     static final int TRACK = 0xFF2F334D, LINE = 0xFF292E42, EDGE = 0xFF414868;
     static final int COOL = 0xFF7AA2F7, WARM = 0xFFE0AF68, HOT = 0xFFF7768E, WARM_DIM = 0xFF4C4037, HOT_DIM = 0xFF513240;
     /** One type scale for every screen. */

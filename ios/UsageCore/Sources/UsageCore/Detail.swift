@@ -16,11 +16,20 @@ public enum Detail {
 
     /// What is wrong, in words; empty when nothing is.
     public static func alert(_ rec: Record) -> String {
-        let reason = rec.provider == .mistral && rec.reason == "budget_exhausted"
-            ? "Budget is spent. Mistral is refusing requests." : Fmt.reason(rec.reason)
+        let reason: String
+        if rec.provider == .mistral && rec.reason == "budget_exhausted" {
+            if let vibe = rec.window("vibe-monthly")?.pct, vibe < 100 {
+                reason = "API budget is spent. Vibe still works, with \(Fmt.pct(vibe)) of its allowance used."
+            } else {
+                reason = "Budget is spent. Mistral is refusing requests."
+            }
+        } else {
+            reason = Fmt.reason(rec.reason)
+        }
         let last = Fmt.reason(rec.lastError)
         if last.isEmpty { return reason }
-        return (reason.isEmpty ? "" : reason + ". ") + "Last refresh failed: " + last
+        if reason.isEmpty { return "Last refresh failed: " + last }
+        return (reason.hasSuffix(".") ? reason + " " : reason + ". ") + "Last refresh failed: " + last
     }
 
     public static func sections(_ rec: Record, now: Date) -> [Section] {
@@ -78,13 +87,21 @@ public enum Detail {
         if let used = g.usedUSD { s.lines.append(Line(label: "Used so far", value: Fmt.usd(used), note: "")) }
         for m in g.models.prefix(6) {
             s.lines.append(Line(label: m.name, value: Fmt.usd(m.usd),
-                                note: "\(Int(m.requests)) requests · \(Fmt.tokens(m.tokens)) tokens"))
+                                note: count(Int(m.requests), "request", "requests") + " · " + tokens(m.tokens)))
         }
         if g.models.count > 6 {
-            s.footer = "\(g.models.count - 6) more models"
+            s.footer = count(g.models.count - 6, "more model", "more models")
         } else if g.models.isEmpty {
             s.footer = "Spend per model: " + (g.error == nil ? "none this month" : Fmt.reason(g.error))
         }
         return s
+    }
+
+    private static func count(_ n: Int, _ one: String, _ many: String) -> String {
+        "\(n) \(n == 1 ? one : many)"
+    }
+
+    private static func tokens(_ n: Double) -> String {
+        Fmt.tokens(n) + (n == 1 ? " token" : " tokens")
     }
 }

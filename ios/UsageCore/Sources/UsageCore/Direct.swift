@@ -15,6 +15,7 @@ public enum Direct {
         }
         var rows: [Row] = []
         for (i, key) in keys.enumerated() {
+            if Task.isCancelled { break }
             var row = Row()
             do {
                 switch provider {
@@ -110,6 +111,7 @@ public enum Direct {
         let base = "https://api.mistral.ai/v1/billing/"
         var last = Fail("no_auth")
         for key in keys {
+            try Task.checkCancellation()
             do {
                 let budget = try await http.send(.get(base + "budget", key: key))
                 // The plan name is decoration: without it the budgets still count.

@@ -13,6 +13,9 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Iterator;
+import java.util.Timer;
+import java.util.TimerTask;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Ask for one JSON object, or fail with a short reason that never holds a secret. */
 interface Http {
@@ -34,6 +37,7 @@ interface Http {
 
     int LIMIT = 4 << 20;
     String FORM = "\u0000form";
+    Timer TIMER = new Timer("http-deadline", true);
 
     Post POST = (url, body) -> {
         try {
@@ -72,6 +76,15 @@ interface Http {
     }
 
     static JSONObject send(HttpURLConnection c, int timeoutMs, byte[] body, String... headers) throws Fail {
+        AtomicBoolean expired = new AtomicBoolean();
+        TimerTask watchdog = new TimerTask() {
+            @Override public void run() {
+                expired.set(true);
+                c.disconnect();
+            }
+        };
+        // SO_TIMEOUT only limits idle time between reads, so a trickling peer needs a wall-clock deadline.
+        TIMER.schedule(watchdog, timeoutMs * 2L);
         try {
             c.setConnectTimeout(timeoutMs);
             c.setReadTimeout(timeoutMs);
@@ -104,10 +117,11 @@ interface Http {
         } catch (SocketTimeoutException e) {
             throw new Fail("timeout");
         } catch (IOException e) {
-            throw new Fail("network");
+            throw new Fail(expired.get() ? "timeout" : "network");
         } catch (JSONException e) {
             throw new Fail("bad_payload");
         } finally {
+            watchdog.cancel();
             c.disconnect();
         }
     }

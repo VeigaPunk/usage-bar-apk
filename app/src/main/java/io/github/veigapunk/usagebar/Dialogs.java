@@ -9,6 +9,7 @@ import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 /** Questions and text entry, in the app's own type and colors. */
@@ -81,7 +82,10 @@ final class Dialogs {
             box.addView(left, Ui.fill(a, 6));
         }
         box.addView(buttons(a, d, yes, submit), Ui.fill(a, aside == null ? 20 : 8));
-        d.setContentView(box);
+        ScrollView scroll = new ScrollView(a);
+        scroll.setFillViewport(true);
+        scroll.addView(box, new ScrollView.LayoutParams(-1, -2));
+        d.setContentView(scroll);
         if (d.getWindow() != null) {
             // Keys pass through here; keep them out of screenshots and recents.
             d.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);

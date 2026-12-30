@@ -72,7 +72,8 @@ public struct Summary: Sendable {
         var parts: [Part] = [], unlisted: [Double] = []
         switch rec.provider {
         case .mistral:
-            if !rec.windows.isEmpty { parts.append(.meter(rec.window("monthly")?.pct)) }
+            if let month = rec.window("monthly")?.pct { parts.append(.meter(month)) }
+            if let vibe = rec.window("vibe-monthly")?.pct { parts.append(.meter(vibe)) }
         case .openDesign:
             parts = rec.rows.map { $0.pct == nil && $0.remainingUSD != nil ? .text(Fmt.usdShort($0.remainingUSD!)) : .meter($0.pct) }
         case .vercel:

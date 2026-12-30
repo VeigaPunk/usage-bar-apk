@@ -30,6 +30,7 @@
 
         <activity
             android:name=".SourcesActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:exported="false"
             android:label="@string/sources"
             android:launchMode="singleTop"
