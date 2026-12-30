@@ -1,0 +1,19 @@
+{
+  "tag": "v0.3.1",
+  "title": "Usage Bar 0.3.1",
+  "notes": "`usage-bar-0.3.1.apk` is the Android version, for Android 8.0 or newer. It installs over the version before and keeps your sign-ins and keys.\n\n## What is new\n\n- Mistral's figure now counts Vibe too, and the warning says that Vibe still works while it has room.\n- With several accounts, the caption names the limit that is close to full.\n- Every home screen widget remembers its own provider, and it hides a line instead of cutting it off when there is little space.\n- A slow provider no longer holds up the refresh of the others.\n- Turning the phone while you type a key no longer loses it, and the buttons stay in reach above the keyboard.\n- When a sign-in code runs out, the app says so.\n- Small grey text is easier to read.\n\n## On the iPhone and iPad\n\n- The sheet for keys is covered in the app switcher.\n- A refresh in the background ends in time and is no longer cut off by iOS.\n- If a renewed Codex sign-in cannot be saved, the app tells you.\n- VoiceOver says when a sign-in code is being asked for.\n\n`usage-bar-0.3.1.ipa` is the iPhone and iPad version, for iOS 16.0 or later. Install it with SideStore, AltStore or Sideloadly, which sign it with your own Apple ID; with a free Apple ID it has to be refreshed every 7 days. It was tested on the iPhone simulator, not yet on a real iPhone.\n\nSHA-256:\n- `usage-bar-0.3.1.apk`: `3dac54c6b2a977ce97d0d280ad3d72712edd13fa0e84386157b2c69579ae5205`\n- `usage-bar-0.3.1.ipa`: `f0df5c00750fa5bb76f8652f1b6470bc49f0346e141bb8426a82a070d0582935`\n",
+  "files": [
+    {
+      "name": "usage-bar-0.3.1.apk",
+      "branch": "downloads",
+      "path": "usage-bar-0.3.1.apk",
+      "sha256": "3dac54c6b2a977ce97d0d280ad3d72712edd13fa0e84386157b2c69579ae5205"
+    }
+  ],
+  "ipa": {
+    "run": 52808997660,
+    "artifact": "usage-bar-ipa",
+    "name": "usage-bar-0.3.1.ipa",
+    "sha256": "f0df5c00750fa5bb76f8652f1b6470bc49f0346e141bb8426a82a070d0582935"
+  }
+}
